@@ -619,9 +619,11 @@ async function runCoreScenarios(runner: Runner, isLive: boolean): Promise<{ pass
   const onlySet = onlyArg
     ? new Set(onlyArg.replace("--only=", "").split(",").map((s) => s.trim()))
     : null;
+  const paceArg = process.argv.find((a) => a.startsWith("--paceMs="));
+  const paceMs = paceArg ? Number.parseInt(paceArg.split("=")[1] ?? "0", 10) : 0;
   const filteredTasks = onlySet ? tasks.filter((t) => onlySet.has(t.id)) : tasks;
 
-  const concurrency = isLive ? 3 : 10;
+  const concurrency = isLive ? (paceMs > 0 ? 1 : 3) : 10;
   for (let i = 0; i < filteredTasks.length; i += concurrency) {
     const batch = filteredTasks.slice(i, i + concurrency);
     await Promise.all(
@@ -637,7 +639,7 @@ async function runCoreScenarios(runner: Runner, isLive: boolean): Promise<{ pass
       })
     );
     if (isLive && i + concurrency < filteredTasks.length) {
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, paceMs > 0 ? paceMs : 400));
     }
   }
   if (isLive) process.stdout.write("\n");
