@@ -7,6 +7,8 @@ import {
   handleTurnRequest,
 } from "@/lib/turnHandler";
 
+export const maxDuration = 30;
+
 function getClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {

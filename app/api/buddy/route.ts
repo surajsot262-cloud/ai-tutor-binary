@@ -8,6 +8,8 @@ import {
 } from "@/lib/buddy";
 import { checkRateLimit } from "@/lib/rateLimit";
 
+export const maxDuration = 30;
+
 function getClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
