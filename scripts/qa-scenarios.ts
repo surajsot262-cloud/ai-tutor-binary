@@ -297,18 +297,19 @@ function createLiveRunner(): Runner {
       return res;
     },
     async buddy(token, mode, question) {
+      let res;
       try {
-        const res = await handleBuddyRequest(
+        res = await handleBuddyRequest(
           { token, mode, language: "en", question },
           { provider }
         );
-        assert(!res.fallbackMode, `Live buddy triggered fallback`);
-        return 200;
       } catch (e) {
         if ((e as Error).name === "BuddyRunActiveError") return 409;
         if ((e as Error).name === "BuddyQuotaError") return 429;
         return 400;
       }
+      assert(!res.fallbackMode, `Live buddy triggered fallback`);
+      return 200;
     },
   };
 }
