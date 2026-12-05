@@ -202,6 +202,10 @@ async function callWithRetryAndValidation<T>(params: {
       return params.zodSchema.parse(parsedJson);
     } catch (error) {
       lastError = error;
+      if (attempt === 0) {
+        const delayMs = process.env.NODE_ENV === "test" ? 10 : 1200;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     } finally {
       clearTimeout(timer);
     }
