@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, HelpCircle, Lock, Sparkles, Terminal, X } from "lucide-react";
+import { AlertTriangle, HelpCircle, Info, Lock, Sparkles, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { InfoGuideDialog } from "./InfoGuideDialog";
 
 export function TopBar({
   fallbackMode,
@@ -18,6 +19,7 @@ export function TopBar({
   onOpenBuddy: () => void;
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const prefersReduced = useReducedMotion();
@@ -110,6 +112,20 @@ export function TopBar({
           </button>
 
           <button
+            type="button"
+            onClick={() => {
+              setPopoverOpen(false);
+              setGuideOpen(true);
+            }}
+            aria-label="How to use this website"
+            title="How to use this website"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--cyan)]"
+          >
+            <Info className="h-4 w-4 text-[var(--cyan)]" aria-hidden="true" />
+            <span>How to use</span>
+          </button>
+
+          <button
             ref={triggerRef}
             type="button"
             onClick={() => setPopoverOpen((prev) => !prev)}
@@ -197,6 +213,8 @@ export function TopBar({
           </div>
         </div>
       ) : null}
+
+      <InfoGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
     </header>
   );
 }

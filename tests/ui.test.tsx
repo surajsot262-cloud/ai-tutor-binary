@@ -297,4 +297,22 @@ describe("UI Components, Interactions & Accessibility (Test 17)", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("opens and closes the How to use website information dialog", async () => {
+    const user = userEvent.setup();
+    render(<TutorApp initialStart={initialStart} />);
+
+    await user.click(screen.getByRole("button", { name: /How to use this website/i }));
+    const dialog = await screen.findByRole("dialog", { name: /How to Use This Website/i });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("1. Read the Practice Problem");
+    expect(dialog).toHaveTextContent("4. Unlock Trace Replay & Tutor Buddy");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: /How to Use This Website/i })
+      ).not.toBeInTheDocument();
+    });
+  });
 });
