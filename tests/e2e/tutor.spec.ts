@@ -366,15 +366,25 @@ test.describe("Teach, Don't Tell — Judging Scenarios & Practice Problem Editin
     await expect(page.getByText("RUN COMPLETE")).toHaveCount(0);
   });
 
-  test("Mobile viewport (320px) renders with no horizontal overflow", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 740 });
-    await page.goto("/");
+  test("Responsive viewports (320, 375, 768, 1280, 1920) render with no horizontal overflow and visible practice problem", async ({
+    page,
+  }) => {
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
 
-    await expect(page.getByText("Find 31 in the array")).toBeVisible();
-    const hasHorizontalScroll = await page.evaluate(() => {
-      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
-    });
-    expect(hasHorizontalScroll).toBe(false);
+      if (width < 1024) {
+        await expect(page.getByText("Find 31 in the array")).toBeVisible();
+      } else {
+        await expect(page.getByText("practice_problem.js")).toBeVisible();
+      }
+      await expect(page.getByLabel("Your Binary Search Explanation")).toBeVisible();
+
+      const hasHorizontalScroll = await page.evaluate(() => {
+        return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      });
+      expect(hasHorizontalScroll).toBe(false);
+    }
   });
 
   test("7. Edit Problem and New Problem update array, target, and reset run state", async ({

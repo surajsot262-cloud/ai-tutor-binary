@@ -115,4 +115,42 @@ describe("Next.js API Routes (/api/start & /api/turn)", () => {
     );
     expect(badRes.status).toBe(400);
   });
+
+  it("enforces 32KB payload limits (413) and per-IP rate limiting (429)", async () => {
+    const startRes = await startPost(jsonRequest("http://localhost/api/start", {}));
+    const startData = (await startRes.json()) as StartApiResponse;
+
+    const hugeReq = new NextRequest("http://localhost/api/turn", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.99",
+      },
+      body: JSON.stringify({
+        token: startData.token,
+        turnId: "huge-1",
+        message: "a".repeat(33_000),
+        action: "message",
+      }),
+    });
+    const hugeRes = await turnPost(hugeReq);
+    expect(hugeRes.status).toBe(413);
+
+    // Trigger rate limit (>60 requests from same IP)
+    let hit429 = false;
+    for (let i = 0; i < 65; i += 1) {
+      const r = await startPost(
+        new NextRequest("http://localhost/api/start", {
+          method: "POST",
+          headers: { "x-forwarded-for": "10.0.0.77" },
+          body: "{}",
+        })
+      );
+      if (r.status === 429) {
+        hit429 = true;
+        break;
+      }
+    }
+    expect(hit429).toBe(true);
+  });
 });
