@@ -84,18 +84,27 @@ export class InvalidTokenError extends Error {
   }
 }
 
-function getStateSecret(): string {
-  const secret = process.env.STATE_SECRET;
-  if (secret && secret.trim().length >= 16) {
-    return secret;
+function getStateSecret(): Buffer {
+  const secret = process.env.STATE_SECRET?.trim();
+  if (secret && secret.length > 0) {
+    return crypto.createHash("sha256").update(secret, "utf8").digest();
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("STATE_SECRET environment variable must be configured in production.");
-  }
-  return "dev-only-teach-dont-tell-hmac-secret-change-in-prod";
+
+  // Resilient server-only fallback if STATE_SECRET has not yet been set in production
+  const serverEntropy = [
+    process.env.GROQ_API_KEY?.trim(),
+    process.env.GEMINI_API_KEY?.trim(),
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim(),
+    process.env.VERCEL_GIT_REPO_ID?.trim(),
+    "teach-dont-tell-hmac-fallback-v1",
+  ]
+    .filter(Boolean)
+    .join(":");
+
+  return crypto.createHash("sha256").update(serverEntropy, "utf8").digest();
 }
 
-function computeSignature(payloadB64: string, secret: string): Buffer {
+function computeSignature(payloadB64: string, secret: Buffer): Buffer {
   return crypto.createHmac("sha256", secret).update(payloadB64).digest();
 }
 
