@@ -100,6 +100,7 @@ export function TutorConsole({
   onRetryFailed,
   onStartNewRun,
   onOpenTraceReplay,
+  onOpenTutorBuddy,
   onCopied,
   onCopyError,
 }: {
@@ -115,6 +116,7 @@ export function TutorConsole({
   onRetryFailed: (entryId: string) => void;
   onStartNewRun: () => void;
   onOpenTraceReplay: () => void;
+  onOpenTutorBuddy: () => void;
   onCopied: (msg: string) => void;
   onCopyError: () => void;
 }) {
@@ -318,6 +320,7 @@ export function TutorConsole({
             summary={summary}
             onStartNewRun={onStartNewRun}
             onOpenTraceReplay={onOpenTraceReplay}
+            onOpenTutorBuddy={onOpenTutorBuddy}
             onCopied={onCopied}
             onCopyError={onCopyError}
           />

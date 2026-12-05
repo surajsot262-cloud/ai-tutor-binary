@@ -394,4 +394,167 @@ test.describe("Teach, Don't Tell — Judging Scenarios & Practice Problem Editin
     await expect(page.getByText("New practice problem generated")).toBeVisible();
     await expect(page.getByLabel("Run status bar")).toContainText("0/3");
   });
+
+  test("8. Tutor Buddy stays locked while active, unlocks after run ends, and re-locks on Start New Run", async ({
+    page,
+  }) => {
+    await page.route("**/api/turn", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          makeTurnResponse({
+            uiState: makeUIState({
+              runId: "e2e-run-8",
+              turn: 1,
+              status: "ended",
+              endedBy: "solution_request",
+              label: "Getting Started",
+            }),
+            tutorMessage: {
+              id: "t1-sol-buddy",
+              type: "solution",
+              turn: 1,
+              text: "Here is the worked Binary Search trace.",
+            },
+            summary: {
+              label: "Getting Started",
+              reason: "You chose to view the worked solution.",
+              nextStep: "Practice computing mid.",
+              observedGap: "wrong_mid_calc",
+              showWorkedSolution: true,
+            },
+          })
+        ),
+      });
+    });
+
+    await page.route("**/api/buddy", async (route) => {
+      const body = route.request().postDataJSON() as { mode?: string; language?: string };
+      if (body.mode === "example") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            mode: "example",
+            language: body.language ?? "en",
+            simplicityLevel: 1,
+            fallbackMode: false,
+            cached: false,
+            usage: {
+              examplesUsed: 1,
+              maxExamples: 3,
+              doubtsUsed: 0,
+              maxDoubts: 3,
+              modelCallsUsed: 2,
+              maxModelCalls: 8,
+            },
+            example: {
+              array: [4, 11, 19, 25, 34, 48, 63],
+              target: 48,
+              targetType: "present",
+              steps: [
+                {
+                  iter: 1,
+                  low: 0,
+                  high: 6,
+                  mid: 3,
+                  midValue: 25,
+                  decision: "48 is greater, set low = 4",
+                  caption: "48 > 25, set low = 4",
+                  eliminatedIndices: [0, 1, 2, 3],
+                  found: false,
+                },
+                {
+                  iter: 2,
+                  low: 4,
+                  high: 6,
+                  mid: 5,
+                  midValue: 48,
+                  decision: "Target found",
+                  caption: "48 == 48 at index 5",
+                  eliminatedIndices: [0, 1, 2, 3, 4, 6],
+                  found: true,
+                },
+              ],
+              result: 5,
+              midCount: 2,
+            },
+            content: {
+              title: "Worked Example: Find 48",
+              sections: [
+                {
+                  heading: "Step 1",
+                  text: "Start with low = 0 and high = 6, mid = 3 gives 25.",
+                },
+              ],
+              glossary: [{ term: "mid", meaning: "Middle index." }],
+            },
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: body.mode ?? "explain",
+          language: body.language ?? "en",
+          simplicityLevel: 1,
+          fallbackMode: false,
+          cached: false,
+          usage: {
+            examplesUsed: 0,
+            maxExamples: 3,
+            doubtsUsed: 0,
+            maxDoubts: 3,
+            modelCallsUsed: 1,
+            maxModelCalls: 8,
+          },
+          content: {
+            title: "Binary Search Explained Simply",
+            sections: [
+              {
+                heading: "Dictionary Analogy",
+                text: "Open to the middle and discard half.",
+              },
+            ],
+            glossary: [{ term: "low", meaning: "First index." }],
+          },
+        }),
+      });
+    });
+
+    await page.goto("/");
+
+    const headerBuddy = page.getByRole("button", { name: /Tutor Buddy/i });
+    await expect(headerBuddy).toHaveAttribute("aria-disabled", "true");
+
+    // End run via Show Solution (real server route signs ended token)
+    await page.getByRole("button", { name: "Show Solution" }).click();
+    await page.getByRole("button", { name: "Reveal Solution" }).click();
+    await expect(page.getByText("RUN COMPLETE")).toBeVisible();
+
+    // Open Tutor Buddy from Summary card
+    await page
+      .getByRole("region", { name: "Run summary" })
+      .getByRole("button", { name: /Tutor Buddy/i })
+      .click();
+
+    await expect(page.getByRole("dialog", { name: /Tutor Buddy/i })).toBeVisible();
+    await expect(page.getByText("Binary Search Explained Simply")).toBeVisible();
+
+    // Switch to Similar example tab
+    await page.getByRole("tab", { name: /Similar example/i }).click();
+    await expect(page.getByText("Example Replay")).toBeVisible();
+    await expect(page.getByText("Worked Example: Find 48")).toBeVisible();
+
+    // Close and Start New Run -> Tutor Buddy re-locks
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Start New Run" }).click();
+    await expect(
+      page.getByRole("banner").getByRole("button", { name: /Tutor Buddy/i })
+    ).toHaveAttribute("aria-disabled", "true");
+  });
 });

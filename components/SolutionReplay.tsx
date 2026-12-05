@@ -12,10 +12,12 @@ import { CopyButton } from "./CopyButton";
 
 export function SolutionReplay({
   problem,
+  title = "Solution Replay",
   onCopied,
   onCopyError,
 }: {
   problem: PracticeProblem;
+  title?: string;
   onCopied: (msg: string) => void;
   onCopyError: () => void;
 }) {
@@ -57,7 +59,7 @@ export function SolutionReplay({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-[family-name:var(--font-heading)] text-sm font-semibold text-[var(--text)]">
-            Solution Replay
+            {title}
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
             Step through iterations 1–{iterations.length} to inspect low, mid, high, and eliminated elements.

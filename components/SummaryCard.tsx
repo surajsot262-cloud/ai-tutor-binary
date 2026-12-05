@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, PlayCircle, RotateCcw, TerminalSquare } from "lucide-react";
+import { ArrowRight, PlayCircle, RotateCcw, Sparkles, TerminalSquare } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   computeBinarySearchTrace,
@@ -17,6 +17,7 @@ export function SummaryCard({
   summary,
   onStartNewRun,
   onOpenTraceReplay,
+  onOpenTutorBuddy,
   onCopied,
   onCopyError,
 }: {
@@ -24,6 +25,7 @@ export function SummaryCard({
   summary: RunSummary;
   onStartNewRun: () => void;
   onOpenTraceReplay: () => void;
+  onOpenTutorBuddy: () => void;
   onCopied: (msg: string) => void;
   onCopyError: () => void;
 }) {
@@ -153,6 +155,15 @@ export function SummaryCard({
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Start New Run</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenTutorBuddy}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--indigo-border)] bg-[var(--indigo-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--indigo-text)] transition-colors hover:border-[var(--cyan-border)] hover:text-[var(--cyan)]"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Tutor Buddy</span>
           </button>
 
           <button

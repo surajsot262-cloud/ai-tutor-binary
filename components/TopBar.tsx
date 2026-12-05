@@ -1,17 +1,21 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, HelpCircle, Terminal, X } from "lucide-react";
+import { AlertTriangle, HelpCircle, Lock, Sparkles, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export function TopBar({
   fallbackMode,
   showRefreshNotice,
   onDismissRefreshNotice,
+  isBuddyLocked,
+  onOpenBuddy,
 }: {
   fallbackMode: boolean;
   showRefreshNotice: boolean;
   onDismissRefreshNotice: () => void;
+  isBuddyLocked: boolean;
+  onOpenBuddy: () => void;
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -72,7 +76,39 @@ export function TopBar({
           </div>
         </div>
 
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!isBuddyLocked) {
+                onOpenBuddy();
+              }
+            }}
+            aria-disabled={isBuddyLocked || undefined}
+            title={
+              isBuddyLocked
+                ? "Unlocks when your run ends, so hints stay fair"
+                : "Open Tutor Buddy for simple explanations and examples"
+            }
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              isBuddyLocked
+                ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface)]/60 text-[var(--text-muted)] opacity-75"
+                : "border-[var(--indigo-border)] bg-[var(--indigo-soft)] text-[var(--indigo-text)] hover:border-[var(--cyan-border)] hover:text-[var(--cyan)]"
+            }`}
+          >
+            {isBuddyLocked ? (
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>Tutor Buddy</span>
+            {isBuddyLocked ? (
+              <span className="sr-only">
+                (Unlocks when your run ends, so hints stay fair)
+              </span>
+            ) : null}
+          </button>
+
           <button
             ref={triggerRef}
             type="button"
