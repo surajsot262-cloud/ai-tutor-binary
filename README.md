@@ -33,7 +33,7 @@ An AI Learning Companion that tutors **Binary Search** using Socratic questionin
    ```
    Required variables:
    - `GEMINI_API_KEY` — Google AI Studio Gemini API key (server-side only)
-   - `GEMINI_MODEL` — Gemini model identifier (e.g., `gemini-2.5-flash`)
+   - `GEMINI_MODEL` — Gemini model identifier (e.g., `gemini-3.5-flash-lite`)
    - `STATE_SECRET` — Random secret (>= 32 characters) for signing session tokens
 
 3. **Start the development server:**
