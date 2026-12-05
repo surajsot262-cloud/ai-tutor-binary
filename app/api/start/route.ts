@@ -26,6 +26,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   let body: unknown = undefined;
   try {
     const rawText = await req.text();
+    if (rawText.length > 32_768) {
+      return NextResponse.json({ error: "Request payload too large." }, { status: 413 });
+    }
     if (rawText.trim().length > 0) {
       body = JSON.parse(rawText);
     }
