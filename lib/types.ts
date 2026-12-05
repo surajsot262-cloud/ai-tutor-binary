@@ -1,4 +1,4 @@
-import type { ObservedGap } from "./conceptCard";
+import type { ObservedGap, PracticeProblem } from "./conceptCard";
 
 export type Intent =
   | "correct_answer"
@@ -76,6 +76,7 @@ export interface RunSummary {
 
 export interface UIState {
   runId: string;
+  problem: PracticeProblem;
   turn: number;
   maxTurns: 3;
   hintsGiven: number;
@@ -94,6 +95,7 @@ export interface CachedTurnResult {
 
 export interface RunState {
   runId: string;
+  problem: PracticeProblem;
   turn: number;
   hintsGiven: number;
   clarificationUsed: boolean;

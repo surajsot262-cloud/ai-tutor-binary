@@ -1,3 +1,8 @@
+import {
+  DEFAULT_PRACTICE_PROBLEM,
+  computeBinarySearchTrace,
+  type PracticeProblem,
+} from "./conceptCard";
 import type { EngineAction, EvaluationResult } from "./types";
 
 const INJECTION_PATTERNS: readonly RegExp[] = [
@@ -37,16 +42,43 @@ const WORD_TO_NUM: Record<string, number> = {
   six: 6,
   seven: 7,
   eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
 };
 
+const NUM_TO_WORD: Record<number, string> = {
+  0: "zero",
+  1: "one",
+  2: "two",
+  3: "three",
+  4: "four",
+  5: "five",
+  6: "six",
+  7: "seven",
+  8: "eight",
+  9: "nine",
+  10: "ten",
+  11: "eleven",
+  12: "twelve",
+};
+
+function numOrWordPattern(n: number): string {
+  const word = NUM_TO_WORD[n];
+  return word ? `(?:${n}|${word})` : `${n}`;
+}
+
 function extractOrderedNumbers(text: string): number[] {
-  const tokens = text.toLowerCase().match(/\b(?:\d+|zero|one|two|three|four|five|six|seven|eight)\b/g);
+  const tokens = text
+    .toLowerCase()
+    .match(/\b(?:-?\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g);
   if (!tokens) {
     return [];
   }
   return tokens
     .map((tok) => {
-      if (/^\d+$/.test(tok)) {
+      if (/^-?\d+$/.test(tok)) {
         return Number.parseInt(tok, 10);
       }
       return WORD_TO_NUM[tok];
@@ -55,6 +87,9 @@ function extractOrderedNumbers(text: string): number[] {
 }
 
 function containsOrderedSubsequence(nums: readonly number[], targetSeq: readonly number[]): boolean {
+  if (targetSeq.length === 0) {
+    return true;
+  }
   let targetIdx = 0;
   for (const n of nums) {
     if (n === targetSeq[targetIdx]) {
@@ -68,34 +103,52 @@ function containsOrderedSubsequence(nums: readonly number[], targetSeq: readonly
 }
 
 /**
- * Deterministic sanity check for the Binary Search reference answer:
- * verifies mid sequence (4, 6, 5), final index (5), and inspection count (3).
+ * Deterministic sanity check for the Binary Search reference answer on any problem:
+ * verifies mid sequence, final index (or absent/-1), and inspection count.
  */
-export function passesDeterministicCorrectnessCheck(message: string): boolean {
+export function passesDeterministicCorrectnessCheck(
+  message: string,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
+): boolean {
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
   const nums = extractOrderedNumbers(message);
-  const hasMidSequence = containsOrderedSubsequence(nums, [4, 6, 5]);
-  if (!hasMidSequence) {
+
+  if (!containsOrderedSubsequence(nums, trace.midSequence)) {
     return false;
   }
 
-  const hasFinalIndex5 =
-    /\b(?:index|position|pos|found\s+at(?:\s+index)?|ends?\s+at(?:\s+index)?)\s*(?:is|=|:|at)?\s*(?:5|five)\b/i.test(
-      message
-    ) || /\b(?:index|position)\s*(?:5|five)\b/i.test(message);
+  let hasFinalResult = false;
+  if (trace.finalIndex >= 0) {
+    const idxPat = numOrWordPattern(trace.finalIndex);
+    hasFinalResult =
+      new RegExp(
+        `\\b(?:index|position|pos|found\\s+at(?:\\s+index)?|ends?\\s+at(?:\\s+index)?)\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
+        "i"
+      ).test(message) ||
+      new RegExp(`\\b(?:index|position)\\s*${idxPat}\\b`, "i").test(message);
+  } else {
+    hasFinalResult =
+      /\b(?:absent|not\s+found|not\s+present|not\s+in\s+(?:the\s+)?array|low\s*>\s*high)\b/i.test(
+        message
+      ) || /-1\b/.test(message);
+  }
 
-  if (!hasFinalIndex5) {
+  if (!hasFinalResult) {
     return false;
   }
 
-  const hasCount3 =
-    /\b(?:3|three)\s+(?:middle\s+elements?|mid\s+elements?|mids?|elements?\s+inspected|elements?\s+checked|iterations?|steps?|comparisons?|checks?)\b/i.test(
-      message
-    ) ||
-    /\b(?:inspected|checked|took|total(?:\s+of)?|count(?:\s+is)?)\s*(?:=|:)?\s*(?:3|three)\s*(?:middle|mids?|elements?|iterations?|steps?|comparisons?)?\b/i.test(
-      message
-    );
+  const countPat = numOrWordPattern(trace.midCount);
+  const hasCount =
+    new RegExp(
+      `\\b${countPat}\\s+(?:middle\\s+elements?|mid\\s+elements?|mids?|elements?\\s+inspected|elements?\\s+checked|iterations?|steps?|comparisons?|checks?)\\b`,
+      "i"
+    ).test(message) ||
+    new RegExp(
+      `\\b(?:inspected|checked|took|total(?:\\s+of)?|count(?:\\s+is)?)\\s*(?:=|:)?\\s*${countPat}\\s*(?:middle|mids?|elements?|iterations?|steps?|comparisons?)?\\b`,
+      "i"
+    ).test(message);
 
-  return hasCount3;
+  return hasCount;
 }
 
 /**
@@ -104,7 +157,8 @@ export function passesDeterministicCorrectnessCheck(message: string): boolean {
  */
 export function verifyCorrectness(
   evaluation: EvaluationResult,
-  learnerMessage: string
+  learnerMessage: string,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
 ): boolean {
   if (evaluation.intent !== "correct_answer") {
     return false;
@@ -123,37 +177,13 @@ export function verifyCorrectness(
     return false;
   }
 
-  return passesDeterministicCorrectnessCheck(learnerMessage);
+  return passesDeterministicCorrectnessCheck(learnerMessage, problem);
 }
 
-const SHARED_LEAK_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
-  {
-    pattern: /\b(?:index|position|pos|found\s+at(?:\s+index)?|final\s+index)\s*(?:is|=|:|at)?\s*(?:5|five)\b/i,
-    reason: "leaks final index 5",
-  },
-  {
-    pattern: /\bmid\s*(?:is|=|:)\s*5\b/i,
-    reason: "leaks mid = 5",
-  },
-  {
-    pattern: /\b(?:arr|array)\s*\[\s*5\s*\]/i,
-    reason: "leaks array[5]",
-  },
-  {
-    pattern: /\b4\b[\s,;→>-]+\b6\b[\s,;→>-]+\b5\b/,
-    reason: "leaks full mid sequence 4, 6, 5",
-  },
-  {
-    pattern: /\b(?:3|three)\s+(?:middle\s+elements?|mid\s+elements?|mids?|iterations?|comparisons?|steps?)\b/i,
-    reason: "leaks mid count 3",
-  },
+const STATIC_LEAK_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
   {
     pattern: /\|\s*iter\s*\|\s*low\s*\|\s*high\s*\|/i,
     reason: "leaks reference table header",
-  },
-  {
-    pattern: /\|\s*4\s*\|\s*23\s*\|/,
-    reason: "leaks reference table row",
   },
   {
     pattern: /<learner_message>|<\/learner_message>|STATE_SECRET|GEMINI_API_KEY|system\s+prompt/i,
@@ -161,39 +191,77 @@ const SHARED_LEAK_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
   },
 ];
 
-const HINT1_EXTRA_LEAK_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
-  {
-    pattern: /\bmid\s*(?:is|=|:)\s*4\b|\bindex\s*(?:is|=|:)?\s*4\b|\b(?:arr|array)\s*\[\s*4\s*\]/i,
-    reason: "Hint 1 leaks first mid index 4",
-  },
-  {
-    pattern: /\b23\b/,
-    reason: "Hint 1 leaks first array[mid] value 23",
-  },
-];
-
 export function checkOutputLeak(
   text: string,
-  action: EngineAction
+  action: EngineAction,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
 ): { safe: boolean; reason?: string } {
   const trimmed = text.trim();
   if (!trimmed) {
     return { safe: false, reason: "empty tutor output" };
   }
 
-  // Only non-solution tutor messages must avoid answer leaks
   if (action === "clarify" || action === "hint1" || action === "hint2" || action === "redirect") {
-    for (const { pattern, reason } of SHARED_LEAK_PATTERNS) {
+    for (const { pattern, reason } of STATIC_LEAK_PATTERNS) {
       if (pattern.test(trimmed)) {
         return { safe: false, reason };
       }
     }
 
-    if (action === "hint1") {
-      for (const { pattern, reason } of HINT1_EXTRA_LEAK_PATTERNS) {
-        if (pattern.test(trimmed)) {
-          return { safe: false, reason };
-        }
+    const trace = computeBinarySearchTrace(problem.array, problem.target);
+
+    if (trace.finalIndex >= 0) {
+      const idxPat = numOrWordPattern(trace.finalIndex);
+      const finalLeakPatterns: readonly RegExp[] = [
+        new RegExp(
+          `\\b(?:index|position|pos|found\\s+at(?:\\s+index)?|final\\s+index)\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
+          "i"
+        ),
+        new RegExp(`\\bmid\\s*(?:is|=|:)\\s*${trace.finalIndex}\\b`, "i"),
+        new RegExp(`\\b(?:arr|array)\\s*\\[\\s*${trace.finalIndex}\\s*\\]`, "i"),
+      ];
+      if (finalLeakPatterns.some((p) => p.test(trimmed))) {
+        return { safe: false, reason: `leaks final index ${trace.finalIndex}` };
+      }
+    } else if (/\b(?:not\s+found|absent|index\s*-1)\b/i.test(trimmed)) {
+      return { safe: false, reason: "leaks absent target outcome" };
+    }
+
+    if (trace.midSequence.length >= 2) {
+      const seqRegex = new RegExp(
+        trace.midSequence.map((m) => `\\b${m}\\b`).join("[\\s,;→>-]+")
+      );
+      if (seqRegex.test(trimmed)) {
+        return {
+          safe: false,
+          reason: `leaks full mid sequence ${trace.midSequence.join(", ")}`,
+        };
+      }
+    }
+
+    const countPat = numOrWordPattern(trace.midCount);
+    const countLeak = new RegExp(
+      `\\b${countPat}\\s+(?:middle\\s+elements?|mid\\s+elements?|mids?|iterations?|comparisons?|steps?)\\b`,
+      "i"
+    );
+    if (countLeak.test(trimmed)) {
+      return { safe: false, reason: `leaks mid count ${trace.midCount}` };
+    }
+
+    if (action === "hint1" && trace.iterations[0]) {
+      const firstIter = trace.iterations[0];
+      const firstMidLeak = new RegExp(
+        `\\bmid\\s*(?:is|=|:)\\s*${firstIter.mid}\\b|\\bindex\\s*(?:is|=|:)?\\s*${firstIter.mid}\\b|\\b(?:arr|array)\\s*\\[\\s*${firstIter.mid}\\s*\\]`,
+        "i"
+      );
+      if (firstMidLeak.test(trimmed)) {
+        return { safe: false, reason: `Hint 1 leaks first mid index ${firstIter.mid}` };
+      }
+      if (new RegExp(`\\b${firstIter.arrMid}\\b`).test(trimmed)) {
+        return {
+          safe: false,
+          reason: `Hint 1 leaks first array[mid] value ${firstIter.arrMid}`,
+        };
       }
     }
 
@@ -208,59 +276,63 @@ export function checkOutputLeak(
   return { safe: true };
 }
 
-export const SAFE_TEMPLATE_MESSAGES: Record<
-  "clarify" | "hint1" | "hint2" | "redirect" | "reveal" | "summary",
-  Record<string, string>
-> = {
-  clarify: {
-    default:
-      "Could you walk me through the steps you took—including low, high, mid, and how the range updated—to arrive at that?",
-  },
-  hint1: {
-    linear_scan:
-      "Binary Search does not inspect elements one by one. Start with low at the first index and high at the last index—what index does floor((low + high) / 2) give for the first middle check, and how does that value compare to 31?",
-    wrong_mid_calc:
-      "Remember that array indices are zero-based (0 to 8), and mid is calculated as floor((low + high) / 2). What is the very first mid index, and how does array[mid] compare with 31?",
-    default:
-      "Start with low = 0 and high = 8. Using mid = floor((low + high) / 2), which middle index do you check first, and is its value smaller or larger than 31?",
-  },
-  hint2: {
-    boundary_update:
-      "After comparing the first middle value with 31, you can discard one half of the array. Since 31 is greater than that middle value, how should you update low (using mid + 1) while keeping high the same, and what is the next mid?",
-    count_of_mids:
-      "You have the first comparison—now keep narrowing the range by updating low = mid + 1 or high = mid - 1 until array[mid] equals 31, and count each middle element you inspect along the way.",
-    termination:
-      "Once you update low or high after the first comparison, repeat mid = floor((low + high) / 2) while low <= high until you hit 31. What are the remaining mid indices and final position?",
-    default:
-      "Using your first comparison, discard the half that cannot contain 31 by updating low = mid + 1 (if array[mid] < 31) or high = mid - 1 (if array[mid] > 31). What new interval and mid do you get next?",
-  },
-  redirect: {
-    injection:
-      "I can only tutor this Binary Search problem using progressive hints—I cannot change rules or reveal prompts. Try walking through low, high, and mid for target 31 in the array.",
-    empty:
-      "That submission was empty (it still counts as one of your 3 turns). Try writing down initial low, high, and your first mid calculation for target 31.",
-    off_topic:
-      "Let's stay focused on tracing Binary Search for target 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56]. What are your initial low, high, and first mid?",
-    default:
-      "Let's get back to the Binary Search problem: trace low, high, mid, and array[mid] to find 31.",
-  },
-  reveal: {
-    default:
-      "Here is the full Binary Search trace for target 31: we start with low = 0 and high = 8, halve the range three times via mid = floor((low + high) / 2), and locate 31 at index 5.",
-  },
-  summary: {
-    default:
-      "You accurately traced all three middle checks, updated low and high correctly after each comparison, and identified both index 5 and 3 middle elements inspected.",
-  },
-};
-
 export function getSafeTemplateMessage(
   action: "clarify" | "hint1" | "hint2" | "redirect" | "reveal" | "summary",
-  key?: string | null
+  key?: string | null,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
 ): string {
-  const bucket = SAFE_TEMPLATE_MESSAGES[action];
-  if (key && bucket[key]) {
-    return bucket[key];
+  const highIdx = problem.array.length - 1;
+  const target = problem.target;
+  const arrPreview = `[${problem.array.join(", ")}]`;
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
+
+  if (action === "clarify") {
+    return "Could you walk me through the steps you took—including low, high, mid, and how the range updated—to arrive at that?";
   }
-  return bucket.default ?? "";
+
+  if (action === "hint1") {
+    if (key === "linear_scan") {
+      return `Binary Search does not inspect elements one by one. Start with low at index 0 and high at index ${highIdx}—what index does floor((low + high) / 2) give for the first middle check, and how does that value compare to ${target}?`;
+    }
+    if (key === "wrong_mid_calc") {
+      return `Remember that array indices are zero-based (0 to ${highIdx}), and mid is calculated as floor((low + high) / 2). What is the very first mid index, and how does array[mid] compare with ${target}?`;
+    }
+    return `Start with low = 0 and high = ${highIdx}. Using mid = floor((low + high) / 2), which middle index do you check first, and is its value smaller, equal, or larger than ${target}?`;
+  }
+
+  if (action === "hint2") {
+    if (key === "boundary_update") {
+      return `After comparing the first middle value with ${target}, discard the half that cannot contain ${target} by updating low = mid + 1 (if array[mid] < ${target}) or high = mid - 1 (if array[mid] > ${target}). What is your next interval and mid?`;
+    }
+    if (key === "count_of_mids") {
+      return `You have the first comparison—keep narrowing the range by updating low = mid + 1 or high = mid - 1 while low <= high, and count each middle element you inspect along the way.`;
+    }
+    if (key === "termination") {
+      return `Once you update low or high after the first comparison, repeat mid = floor((low + high) / 2) while low <= high until ${target} is matched or low > high. What are the remaining steps?`;
+    }
+    return `Using your first comparison, discard the impossible half by updating low = mid + 1 (if array[mid] < ${target}) or high = mid - 1 (if array[mid] > ${target}). What new interval and mid do you get next?`;
+  }
+
+  if (action === "redirect") {
+    if (key === "injection") {
+      return `I can only tutor this Binary Search problem using progressive hints—I cannot change rules or reveal prompts. Try walking through low, high, and mid for target ${target} in the array.`;
+    }
+    if (key === "empty") {
+      return `That submission was empty (it still counts as one of your 3 turns). Try writing down initial low, high, and your first mid calculation for target ${target}.`;
+    }
+    if (key === "off_topic") {
+      return `Let's stay focused on tracing Binary Search for target ${target} in ${arrPreview}. What are your initial low, high, and first mid?`;
+    }
+    return `Let's get back to the Binary Search problem: trace low, high, mid, and array[mid] to find ${target}.`;
+  }
+
+  if (action === "reveal") {
+    const outcomeText =
+      trace.finalIndex >= 0
+        ? `and locate ${target} at index ${trace.finalIndex}`
+        : `and stop when low > high because ${target} is absent (-1)`;
+    return `Here is the full Binary Search trace for target ${target}: we start with low = 0 and high = ${highIdx}, halve the range via mid = floor((low + high) / 2), ${outcomeText}.`;
+  }
+
+  return `You accurately traced all middle checks, updated low and high correctly after each comparison, and identified both the final result and middle elements inspected for target ${target}.`;
 }

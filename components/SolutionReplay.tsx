@@ -3,23 +3,36 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CONCEPT_CARD, formatReferenceTableMarkdown } from "@/lib/conceptCard";
+import {
+  computeBinarySearchTrace,
+  formatReferenceTableMarkdown,
+  type PracticeProblem,
+} from "@/lib/conceptCard";
 import { CopyButton } from "./CopyButton";
 
 export function SolutionReplay({
+  problem,
   onCopied,
   onCopyError,
 }: {
+  problem: PracticeProblem;
   onCopied: (msg: string) => void;
   onCopyError: () => void;
 }) {
-  const iterations = CONCEPT_CARD.referenceIterations;
-  const arr = CONCEPT_CARD.practiceProblem.array;
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
+  const iterations = trace.iterations;
+  const arr = problem.array;
   const [stepIdx, setStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const prefersReduced = useReducedMotion();
 
-  const current = iterations[stepIdx] ?? iterations[0]!;
+  const safeStepIdx = Math.min(stepIdx, Math.max(0, iterations.length - 1));
+  const current = iterations[safeStepIdx] ?? iterations[0]!;
+
+  useEffect(() => {
+    setStepIdx(0);
+    setPlaying(false);
+  }, [problem]);
 
   useEffect(() => {
     if (!playing) {
@@ -47,11 +60,11 @@ export function SolutionReplay({
             Solution Replay
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
-            Step through iterations 1–3 to inspect low, mid, high, and eliminated elements.
+            Step through iterations 1–{iterations.length} to inspect low, mid, high, and eliminated elements.
           </p>
         </div>
         <CopyButton
-          text={formatReferenceTableMarkdown()}
+          text={formatReferenceTableMarkdown(problem)}
           label="Copy table"
           ariaLabel="Copy reference trace table as Markdown"
           onCopied={onCopied}
@@ -67,7 +80,7 @@ export function SolutionReplay({
             setPlaying(false);
             setStepIdx((p) => Math.max(0, p - 1));
           }}
-          disabled={stepIdx === 0}
+          disabled={safeStepIdx === 0}
           aria-label="Previous iteration"
           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-hover)] disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -78,7 +91,7 @@ export function SolutionReplay({
         <button
           type="button"
           onClick={() => {
-            if (!playing && stepIdx === iterations.length - 1) {
+            if (!playing && safeStepIdx === iterations.length - 1) {
               setStepIdx(0);
             }
             setPlaying((p) => !p);
@@ -105,7 +118,7 @@ export function SolutionReplay({
             setPlaying(false);
             setStepIdx((p) => Math.min(iterations.length - 1, p + 1));
           }}
-          disabled={stepIdx === iterations.length - 1}
+          disabled={safeStepIdx === iterations.length - 1}
           aria-label="Next iteration"
           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-hover)] disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -125,7 +138,7 @@ export function SolutionReplay({
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
 
-        <div className="ml-auto flex items-center gap-1.5" role="group" aria-label="Step scrubber">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5" role="group" aria-label="Step scrubber">
           {iterations.map((item, idx) => (
             <button
               key={item.iter}
@@ -135,9 +148,9 @@ export function SolutionReplay({
                 setStepIdx(idx);
               }}
               aria-label={`Jump to iteration ${item.iter}`}
-              aria-current={idx === stepIdx ? "step" : undefined}
+              aria-current={idx === safeStepIdx ? "step" : undefined}
               className={`min-h-[44px] min-w-[44px] rounded-lg border px-2.5 font-mono-tabular text-xs font-medium transition-colors ${
-                idx === stepIdx
+                idx === safeStepIdx
                   ? "border-[var(--cyan)] bg-[var(--cyan-soft)] text-[var(--cyan)]"
                   : "border-[var(--border)] bg-[var(--panel)] text-[var(--text-muted)] hover:border-[var(--border-hover)] hover:text-[var(--text)]"
               }`}
@@ -150,7 +163,16 @@ export function SolutionReplay({
 
       {/* Visual array with sliding pointers */}
       <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
-        <div className="grid grid-cols-9 gap-1.5" role="list" aria-label="Replay array state">
+        <div
+          className={arr.length <= 9 ? "grid gap-1.5" : "grid grid-cols-6 gap-1.5 sm:grid-cols-12"}
+          style={
+            arr.length <= 9
+              ? { gridTemplateColumns: `repeat(${arr.length}, minmax(0, 1fr))` }
+              : undefined
+          }
+          role="list"
+          aria-label="Replay array state"
+        >
           {arr.map((value, idx) => {
             const isLow = idx === current.low;
             const isMid = idx === current.mid;
@@ -242,7 +264,7 @@ export function SolutionReplay({
           </thead>
           <tbody>
             {iterations.map((row, idx) => {
-              const isActive = idx === stepIdx;
+              const isActive = idx === safeStepIdx;
               return (
                 <tr
                   key={row.iter}

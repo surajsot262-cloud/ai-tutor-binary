@@ -7,6 +7,11 @@ export type ObservedGap =
   | "sorted_requirement"
   | "none";
 
+export interface PracticeProblem {
+  readonly array: readonly number[];
+  readonly target: number;
+}
+
 export interface TraceIteration {
   readonly iter: number;
   readonly low: number;
@@ -17,6 +22,207 @@ export interface TraceIteration {
   readonly caption: string;
   readonly eliminatedIndices: readonly number[];
   readonly found: boolean;
+}
+
+export interface ComputedTrace {
+  readonly iterations: readonly TraceIteration[];
+  readonly finalIndex: number;
+  readonly midCount: number;
+  readonly midSequence: readonly number[];
+  readonly summaryLine: string;
+}
+
+export const DEFAULT_PRACTICE_PROBLEM: PracticeProblem = {
+  array: [3, 8, 12, 17, 23, 31, 38, 42, 56],
+  target: 31,
+};
+
+export function validatePracticeProblem(
+  array: readonly number[],
+  target: number
+): { valid: true; problem: PracticeProblem } | { valid: false; error: string } {
+  if (!Array.isArray(array) || array.length < 3 || array.length > 12) {
+    return {
+      valid: false,
+      error: "Array must contain between 3 and 12 integers.",
+    };
+  }
+
+  for (let i = 0; i < array.length; i += 1) {
+    const val = array[i];
+    if (val === undefined || !Number.isInteger(val) || !Number.isFinite(val)) {
+      return { valid: false, error: "All array elements must be whole numbers." };
+    }
+    if (val < -999 || val > 9999) {
+      return {
+        valid: false,
+        error: "Array values must be between -999 and 9999.",
+      };
+    }
+    if (i > 0) {
+      const prev = array[i - 1]!;
+      if (val <= prev) {
+        return {
+          valid: false,
+          error: "Array must be strictly sorted in ascending order with distinct values.",
+        };
+      }
+    }
+  }
+
+  if (!Number.isInteger(target) || !Number.isFinite(target) || target < -999 || target > 9999) {
+    return {
+      valid: false,
+      error: "Target must be a whole number between -999 and 9999.",
+    };
+  }
+
+  return {
+    valid: true,
+    problem: { array: [...array], target },
+  };
+}
+
+export function computeBinarySearchTrace(
+  array: readonly number[],
+  target: number
+): ComputedTrace {
+  const iterations: TraceIteration[] = [];
+  const midSequence: number[] = [];
+  let low = 0;
+  let high = array.length - 1;
+  let finalIndex = -1;
+  let iter = 0;
+
+  while (low <= high) {
+    iter += 1;
+    const mid = Math.floor((low + high) / 2);
+    const arrMid = array[mid]!;
+    midSequence.push(mid);
+
+    const prevLow = low;
+    const prevHigh = high;
+
+    if (arrMid === target) {
+      finalIndex = mid;
+      const eliminatedIndices: number[] = [];
+      for (let idx = 0; idx < array.length; idx += 1) {
+        if (idx !== mid) {
+          eliminatedIndices.push(idx);
+        }
+      }
+      iterations.push({
+        iter,
+        low: prevLow,
+        high: prevHigh,
+        mid,
+        arrMid,
+        decision: "Target found",
+        caption: `${target} == ${arrMid} at index ${mid} — target found after ${iter} middle element${iter === 1 ? "" : "s"} inspected`,
+        eliminatedIndices,
+        found: true,
+      });
+      break;
+    }
+
+    if (arrMid < target) {
+      low = mid + 1;
+      const eliminatedIndices: number[] = [];
+      for (let idx = 0; idx < array.length; idx += 1) {
+        if (idx < low || idx > prevHigh) {
+          eliminatedIndices.push(idx);
+        }
+      }
+      const nextStops = low > prevHigh;
+      iterations.push({
+        iter,
+        low: prevLow,
+        high: prevHigh,
+        mid,
+        arrMid,
+        decision: `${target} is greater, set low = ${low}`,
+        caption: nextStops
+          ? `${target} > ${arrMid}, set low = ${low} (now low > high, search stops)`
+          : `${target} > ${arrMid}, so discard indices ${prevLow}..${mid} and set low = ${low}`,
+        eliminatedIndices,
+        found: false,
+      });
+    } else {
+      high = mid - 1;
+      const eliminatedIndices: number[] = [];
+      for (let idx = 0; idx < array.length; idx += 1) {
+        if (idx < prevLow || idx > high) {
+          eliminatedIndices.push(idx);
+        }
+      }
+      const nextStops = prevLow > high;
+      iterations.push({
+        iter,
+        low: prevLow,
+        high: prevHigh,
+        mid,
+        arrMid,
+        decision: `${target} is smaller, set high = ${high}`,
+        caption: nextStops
+          ? `${target} < ${arrMid}, set high = ${high} (now low > high, search stops)`
+          : `${target} < ${arrMid}, so discard indices ${mid}..${prevHigh} and set high = ${high}`,
+        eliminatedIndices,
+        found: false,
+      });
+    }
+  }
+
+  const midCount = iterations.length;
+  const summaryLine =
+    finalIndex >= 0
+      ? `Found at index ${finalIndex}, ${midCount} middle element${midCount === 1 ? "" : "s"} inspected, success.`
+      : `Target ${target} absent (low > high), ${midCount} middle element${midCount === 1 ? "" : "s"} inspected, result -1.`;
+
+  return {
+    iterations,
+    finalIndex,
+    midCount,
+    midSequence,
+    summaryLine,
+  };
+}
+
+export function generateNewPracticeProblem(
+  current?: PracticeProblem
+): PracticeProblem {
+  const lengthOptions = [7, 8, 9, 10] as const;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const len = lengthOptions[Math.floor(Math.random() * lengthOptions.length)] ?? 9;
+    const arr: number[] = [];
+    let val = Math.floor(Math.random() * 6) + 2;
+    for (let i = 0; i < len; i += 1) {
+      arr.push(val);
+      val += Math.floor(Math.random() * 7) + 3;
+    }
+
+    // Pick a target in the array that requires 2-3 iterations when possible
+    const candidateIndices = arr
+      .map((_, idx) => idx)
+      .filter((idx) => idx !== Math.floor((0 + arr.length - 1) / 2));
+    const chosenIdx =
+      candidateIndices[Math.floor(Math.random() * candidateIndices.length)] ?? 0;
+    const target = arr[chosenIdx]!;
+
+    const isSame =
+      current &&
+      current.target === target &&
+      current.array.length === arr.length &&
+      current.array.every((v, idx) => v === arr[idx]);
+
+    if (!isSame) {
+      return { array: arr, target };
+    }
+  }
+
+  return {
+    array: [2, 6, 11, 15, 20, 26, 33, 41, 49],
+    target: 26,
+  };
 }
 
 export const CONCEPT_CARD = {
@@ -40,8 +246,8 @@ export const CONCEPT_CARD = {
     "All elements assumed distinct",
   ],
   practiceProblem: {
-    array: [3, 8, 12, 17, 23, 31, 38, 42, 56] as readonly number[],
-    target: 31,
+    array: DEFAULT_PRACTICE_PROBLEM.array,
+    target: DEFAULT_PRACTICE_PROBLEM.target,
     taskItems: [
       "1. Initial low and high indices",
       "2. mid index and array[mid] in every iteration",
@@ -50,41 +256,10 @@ export const CONCEPT_CARD = {
       "5. The number of middle elements inspected",
     ] as readonly string[],
   },
-  referenceIterations: [
-    {
-      iter: 1,
-      low: 0,
-      high: 8,
-      mid: 4,
-      arrMid: 23,
-      decision: "31 is greater, set low = 5",
-      caption: "31 > 23, so discard indices 0..4 and set low = 5",
-      eliminatedIndices: [0, 1, 2, 3, 4],
-      found: false,
-    },
-    {
-      iter: 2,
-      low: 5,
-      high: 8,
-      mid: 6,
-      arrMid: 38,
-      decision: "31 is smaller, set high = 5",
-      caption: "31 < 38, so discard indices 6..8 and set high = 5",
-      eliminatedIndices: [0, 1, 2, 3, 4, 6, 7, 8],
-      found: false,
-    },
-    {
-      iter: 3,
-      low: 5,
-      high: 5,
-      mid: 5,
-      arrMid: 31,
-      decision: "Target found",
-      caption: "31 == 31 at index 5 — target found after 3 middle elements inspected",
-      eliminatedIndices: [0, 1, 2, 3, 4, 6, 7, 8],
-      found: true,
-    },
-  ] as readonly TraceIteration[],
+  referenceIterations: computeBinarySearchTrace(
+    DEFAULT_PRACTICE_PROBLEM.array,
+    DEFAULT_PRACTICE_PROBLEM.target
+  ).iterations,
   referenceResult: {
     finalIndex: 5,
     midCount: 3,
@@ -123,12 +298,16 @@ export const NEXT_STEP_BY_GAP: Record<ObservedGap, string> = {
   none: CONCEPT_CARD.extension,
 };
 
-export function formatReferenceTableMarkdown(): string {
-  const header = "| Iter | low | high | mid | arr[mid] | Decision |\n| --- | --- | --- | --- | --- | --- |";
-  const rows = CONCEPT_CARD.referenceIterations.map(
+export function formatReferenceTableMarkdown(
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
+): string {
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
+  const header =
+    "| Iter | low | high | mid | arr[mid] | Decision |\n| --- | --- | --- | --- | --- | --- |";
+  const rows = trace.iterations.map(
     (r) => `| ${r.iter} | ${r.low} | ${r.high} | ${r.mid} | ${r.arrMid} | ${r.decision} |`
   );
-  return `${header}\n${rows.join("\n")}\n\nResult: ${CONCEPT_CARD.referenceResult.summaryLine}`;
+  return `${header}\n${rows.join("\n")}\n\nResult: ${trace.summaryLine}`;
 }
 
 export function binarySearch(arr: readonly number[], target: number): number {

@@ -3,18 +3,24 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, PlayCircle, RotateCcw, TerminalSquare } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { CONCEPT_CARD, formatReferenceTableMarkdown } from "@/lib/conceptCard";
+import {
+  computeBinarySearchTrace,
+  formatReferenceTableMarkdown,
+  type PracticeProblem,
+} from "@/lib/conceptCard";
 import type { RunSummary } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 import { MasteryBadge } from "./MasteryBadge";
 
 export function SummaryCard({
+  problem,
   summary,
   onStartNewRun,
   onOpenTraceReplay,
   onCopied,
   onCopyError,
 }: {
+  problem: PracticeProblem;
   summary: RunSummary;
   onStartNewRun: () => void;
   onOpenTraceReplay: () => void;
@@ -23,6 +29,8 @@ export function SummaryCard({
 }) {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const prefersReduced = useReducedMotion();
+
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -87,10 +95,10 @@ export function SummaryCard({
           <div className="space-y-2.5 rounded-xl border border-[var(--verified-border)] bg-[var(--bg)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono-tabular text-xs font-semibold text-[var(--verified-text)]">
-                WORKED SOLUTION TRACE (target = 31)
+                WORKED SOLUTION TRACE (target = {problem.target})
               </span>
               <CopyButton
-                text={formatReferenceTableMarkdown()}
+                text={formatReferenceTableMarkdown(problem)}
                 label="Copy Markdown"
                 ariaLabel="Copy worked solution table as Markdown"
                 onCopied={onCopied}
@@ -111,7 +119,7 @@ export function SummaryCard({
                   </tr>
                 </thead>
                 <tbody>
-                  {CONCEPT_CARD.referenceIterations.map((row) => (
+                  {trace.iterations.map((row) => (
                     <tr
                       key={row.iter}
                       className="border-b border-[var(--border)] last:border-b-0 text-[var(--text)]"
@@ -131,7 +139,7 @@ export function SummaryCard({
             </div>
 
             <p className="font-mono-tabular text-xs text-[var(--verified-text)]">
-              Result: {CONCEPT_CARD.referenceResult.summaryLine}
+              Result: {trace.summaryLine}
             </p>
           </div>
         ) : null}

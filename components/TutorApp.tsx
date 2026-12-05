@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CONCEPT_CARD } from "@/lib/conceptCard";
+import { CONCEPT_CARD, type PracticeProblem } from "@/lib/conceptCard";
 import type {
   RunSummary,
   StartApiResponse,
@@ -215,15 +215,28 @@ export function TutorApp({ initialStart }: { initialStart: StartApiResponse }) {
     });
   }
 
-  async function handleStartNewRun() {
+  async function startRunWithOptions(options?: {
+    mode?: "new" | "custom" | "retry";
+    problem?: PracticeProblem;
+  }) {
     if (isPending) {
       return;
     }
     setIsPending(true);
     try {
-      const res = await fetch("/api/start", { method: "POST" });
+      const requestBody =
+        options?.mode === "new"
+          ? { mode: "new", currentProblem: uiState.problem }
+          : { problem: options?.problem ?? uiState.problem };
+
+      const res = await fetch("/api/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      });
       if (!res.ok) {
-        throw new Error("Could not start a new run.");
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errBody.error || "Could not start a new run.");
       }
       const data = (await res.json()) as StartApiResponse;
       setToken(data.token);
@@ -236,12 +249,23 @@ export function TutorApp({ initialStart }: { initialStart: StartApiResponse }) {
       setActiveTab("problem");
       setFailedSubmissions({});
       dismissAllToasts();
-      pushToast("Fresh run started", "success");
+
+      const toastText =
+        options?.mode === "new"
+          ? "New practice problem generated"
+          : options?.mode === "custom"
+          ? "Practice problem updated — fresh run started"
+          : "Fresh run started";
+      pushToast(toastText, "success");
+
       requestAnimationFrame(() => {
         composerRef.current?.focus();
       });
-    } catch {
-      pushToast("Failed to start a new run. Please try again.", "error");
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? err.message : "Failed to start a new run. Please try again.",
+        "error"
+      );
     } finally {
       setIsPending(false);
     }
@@ -284,6 +308,8 @@ export function TutorApp({ initialStart }: { initialStart: StartApiResponse }) {
       <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
         <aside aria-label="Practice Problem Workspace" className="lg:col-span-5">
           <EditorPane
+            problem={uiState.problem}
+            isPending={isPending}
             activeTab={activeTab}
             onTabChange={setActiveTab}
             isTraceLocked={isTraceLocked}
@@ -291,6 +317,12 @@ export function TutorApp({ initialStart }: { initialStart: StartApiResponse }) {
             onSetMarker={handleSetMarker}
             onResetMarkers={() => setScratchMarkers({})}
             onInsertChecklist={handleInsertChecklist}
+            onApplyCustomProblem={(nextProblem) =>
+              void startRunWithOptions({ mode: "custom", problem: nextProblem })
+            }
+            onGenerateNewProblem={() =>
+              void startRunWithOptions({ mode: "new" })
+            }
             onCopied={(msg) => pushToast(msg, "success")}
             onCopyError={() =>
               pushToast("Copy failed. Please copy the text manually.", "error")
@@ -314,7 +346,7 @@ export function TutorApp({ initialStart }: { initialStart: StartApiResponse }) {
               void submitTurn({ message: "", action: "show_solution" })
             }
             onRetryFailed={handleRetryFailed}
-            onStartNewRun={() => void handleStartNewRun()}
+            onStartNewRun={() => void startRunWithOptions({ mode: "retry" })}
             onOpenTraceReplay={() => setActiveTab("trace")}
             onCopied={(msg) => pushToast(msg, "success")}
             onCopyError={() =>

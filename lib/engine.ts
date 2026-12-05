@@ -1,4 +1,9 @@
-import { NEXT_STEP_BY_GAP, type ObservedGap } from "./conceptCard";
+import {
+  DEFAULT_PRACTICE_PROBLEM,
+  NEXT_STEP_BY_GAP,
+  type ObservedGap,
+  type PracticeProblem,
+} from "./conceptCard";
 import {
   detectInjection,
   isEffectivelyEmpty,
@@ -31,9 +36,13 @@ export interface EngineTransition {
   observedGapForResponse: ObservedGap | null;
 }
 
-export function createInitialState(runId: string): RunState {
+export function createInitialState(
+  runId: string,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
+): RunState {
   return {
     runId,
+    problem: { array: [...problem.array], target: problem.target },
     turn: 0,
     hintsGiven: 0,
     clarificationUsed: false,
@@ -46,12 +55,15 @@ export function createInitialState(runId: string): RunState {
   };
 }
 
-export function createWelcomeMessage(runId: string): TutorMessagePayload {
+export function createWelcomeMessage(
+  runId: string,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
+): TutorMessagePayload {
   return {
     id: `${runId}-welcome`,
     type: "welcome",
     turn: 0,
-    text: "Walk me through how Binary Search finds 31 in the sorted array on the left. Include your initial low/high, each mid and array[mid], how low/high update, the final index, and how many middle elements are inspected.",
+    text: `Walk me through how Binary Search checks for ${problem.target} in the sorted array on the left. Include your initial low/high, each mid and array[mid], how low/high update, the final index (or -1 if absent), and how many middle elements are inspected.`,
   };
 }
 
@@ -79,7 +91,7 @@ export function decideTurnTransition(params: {
     effectiveIntent = "injection";
   } else if (evaluation) {
     if (evaluation.intent === "correct_answer") {
-      effectiveIntent = verifyCorrectness(evaluation, learnerMessage)
+      effectiveIntent = verifyCorrectness(evaluation, learnerMessage, state.problem)
         ? "correct_answer"
         : "partial_or_incorrect";
     } else {
@@ -177,6 +189,7 @@ export function decideTurnTransition(params: {
 
   const nextState: RunState = {
     runId: state.runId,
+    problem: state.problem,
     turn: nextTurn,
     hintsGiven: nextHintsGiven,
     clarificationUsed: nextClarificationUsed,

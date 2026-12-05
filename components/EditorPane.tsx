@@ -2,17 +2,26 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Code2,
   ListPlus,
   Lock,
+  Pencil,
   PencilRuler,
   PlayCircle,
   RotateCcw,
+  Shuffle,
+  X,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { CONCEPT_CARD } from "@/lib/conceptCard";
+import { useEffect, useRef, useState } from "react";
+import {
+  CONCEPT_CARD,
+  DEFAULT_PRACTICE_PROBLEM,
+  validatePracticeProblem,
+  type PracticeProblem,
+} from "@/lib/conceptCard";
 import { Code } from "./CodeToken";
 import { SolutionReplay } from "./SolutionReplay";
 
@@ -26,6 +35,8 @@ const TABS: readonly { id: EditorTab; label: string }[] = [
 ];
 
 export function EditorPane({
+  problem,
+  isPending,
   activeTab,
   onTabChange,
   isTraceLocked,
@@ -33,9 +44,13 @@ export function EditorPane({
   onSetMarker,
   onResetMarkers,
   onInsertChecklist,
+  onApplyCustomProblem,
+  onGenerateNewProblem,
   onCopied,
   onCopyError,
 }: {
+  problem: PracticeProblem;
+  isPending: boolean;
   activeTab: EditorTab;
   onTabChange: (tab: EditorTab) => void;
   isTraceLocked: boolean;
@@ -43,12 +58,20 @@ export function EditorPane({
   onSetMarker: (index: number, marker: ScratchMarker | null) => void;
   onResetMarkers: () => void;
   onInsertChecklist: () => void;
+  onApplyCustomProblem: (nextProblem: PracticeProblem) => void;
+  onGenerateNewProblem: () => void;
   onCopied: (msg: string) => void;
   onCopyError: () => void;
 }) {
   const [mobileExpanded, setMobileExpanded] = useState(true);
   const [hoveredCell, setHoveredCell] = useState<number | null>(null);
   const [selectedTool, setSelectedTool] = useState<ScratchMarker>("low");
+
+  const [isEditingProblem, setIsEditingProblem] = useState(false);
+  const [arrayInput, setArrayInput] = useState(problem.array.join(", "));
+  const [targetInput, setTargetInput] = useState(String(problem.target));
+  const [editError, setEditError] = useState<string | null>(null);
+
   const tabRefs = useRef<Record<EditorTab, HTMLButtonElement | null>>({
     problem: null,
     scratchpad: null,
@@ -56,8 +79,62 @@ export function EditorPane({
   });
   const prefersReduced = useReducedMotion();
 
-  const arr = CONCEPT_CARD.practiceProblem.array;
-  const target = CONCEPT_CARD.practiceProblem.target;
+  const arr = problem.array;
+  const target = problem.target;
+
+  useEffect(() => {
+    if (!isEditingProblem) {
+      setArrayInput(problem.array.join(", "));
+      setTargetInput(String(problem.target));
+      setEditError(null);
+    }
+  }, [problem, isEditingProblem]);
+
+  function openProblemEditor() {
+    setArrayInput(problem.array.join(", "));
+    setTargetInput(String(problem.target));
+    setEditError(null);
+    setIsEditingProblem(true);
+  }
+
+  function handleSaveProblem(e: React.FormEvent) {
+    e.preventDefault();
+    const rawTokens = arrayInput
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    if (rawTokens.length === 0) {
+      setEditError("Enter 3 to 12 sorted integers separated by commas.");
+      return;
+    }
+
+    const parsedArray: number[] = [];
+    for (const tok of rawTokens) {
+      if (!/^-?\d+$/.test(tok)) {
+        setEditError(`"${tok}" is not a valid whole number.`);
+        return;
+      }
+      parsedArray.push(Number.parseInt(tok, 10));
+    }
+
+    const trimmedTarget = targetInput.trim();
+    if (!/^-?\d+$/.test(trimmedTarget)) {
+      setEditError("Target must be a valid whole number.");
+      return;
+    }
+    const parsedTarget = Number.parseInt(trimmedTarget, 10);
+
+    const check = validatePracticeProblem(parsedArray, parsedTarget);
+    if (!check.valid) {
+      setEditError(check.error);
+      return;
+    }
+
+    setEditError(null);
+    setIsEditingProblem(false);
+    onApplyCustomProblem(check.problem);
+  }
 
   function handleTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, currentIdx: number) {
     let nextIdx: number | null = null;
@@ -92,6 +169,13 @@ export function EditorPane({
     }
   }
 
+  const gridClass =
+    arr.length <= 9 ? "grid gap-1 sm:gap-1.5" : "grid grid-cols-6 gap-1 sm:grid-cols-12 sm:gap-1.5";
+  const gridStyle =
+    arr.length <= 9
+      ? { gridTemplateColumns: `repeat(${arr.length}, minmax(0, 1fr))` }
+      : undefined;
+
   return (
     <section
       aria-label="Practice Problem Workspace"
@@ -102,7 +186,7 @@ export function EditorPane({
         <div className="flex min-w-0 items-center gap-2">
           <Code2 className="h-4 w-4 shrink-0 text-[var(--cyan)]" aria-hidden="true" />
           <span className="truncate font-mono-tabular text-xs font-medium text-[var(--text)]">
-            Find 31 in the array
+            Find {target} in the array
           </span>
         </div>
         <button
@@ -206,6 +290,137 @@ export function EditorPane({
                 transition={{ duration: prefersReduced ? 0 : 0.15 }}
                 className="space-y-4"
               >
+                {/* Problem controls: Edit + New Problem */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-[var(--text-muted)]">
+                    Customize array &amp; target or generate a fresh problem (starts a new run).
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isEditingProblem ? setIsEditingProblem(false) : openProblemEditor()
+                      }
+                      disabled={isPending}
+                      aria-expanded={isEditingProblem}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--cyan)] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-[var(--cyan)]" aria-hidden="true" />
+                      <span>{isEditingProblem ? "Close Editor" : "Edit Problem"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEditingProblem(false);
+                        onGenerateNewProblem();
+                      }}
+                      disabled={isPending}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--indigo-border)] bg-[var(--indigo-soft)] px-3 text-xs font-semibold text-[var(--indigo-text)] transition-colors hover:border-[var(--cyan-border)] hover:text-[var(--cyan)] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>New Problem</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline problem editor */}
+                {isEditingProblem ? (
+                  <form
+                    onSubmit={handleSaveProblem}
+                    aria-label="Edit practice problem"
+                    className="space-y-3 rounded-xl border border-[var(--border-hover)] bg-[var(--bg)] p-3.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-[family-name:var(--font-heading)] text-xs font-semibold uppercase tracking-wider text-[var(--cyan)]">
+                        Edit Practice Problem
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingProblem(false)}
+                        aria-label="Cancel editing practice problem"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="edit-array-input"
+                        className="block text-xs font-medium text-[var(--text-muted)]"
+                      >
+                        Sorted Array (3–12 distinct ascending integers, comma-separated)
+                      </label>
+                      <input
+                        id="edit-array-input"
+                        type="text"
+                        value={arrayInput}
+                        onChange={(e) => setArrayInput(e.target.value)}
+                        placeholder="e.g. 3, 8, 12, 17, 23, 31, 38, 42, 56"
+                        className="w-full rounded-lg border border-[var(--border)] bg-[var(--panel)] px-3 py-2 font-mono-tabular text-xs text-[var(--text)] placeholder:text-[var(--text-dim)] focus:border-[var(--cyan)]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="edit-target-input"
+                        className="block text-xs font-medium text-[var(--text-muted)]"
+                      >
+                        Target Value (integer)
+                      </label>
+                      <input
+                        id="edit-target-input"
+                        type="text"
+                        inputMode="numeric"
+                        value={targetInput}
+                        onChange={(e) => setTargetInput(e.target.value)}
+                        placeholder="e.g. 31"
+                        className="w-36 rounded-lg border border-[var(--border)] bg-[var(--panel)] px-3 py-2 font-mono-tabular text-xs text-[var(--text)] placeholder:text-[var(--text-dim)] focus:border-[var(--cyan)]"
+                      />
+                    </div>
+
+                    {editError ? (
+                      <p role="alert" className="text-xs text-[var(--critical-text)]">
+                        {editError}
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="submit"
+                        disabled={isPending}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-[var(--cyan)] to-[var(--indigo-text)] px-3.5 text-xs font-semibold text-[var(--bg)] transition-transform hover:brightness-105 disabled:opacity-45"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Apply Problem</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => {
+                          setIsEditingProblem(false);
+                          setEditError(null);
+                          onApplyCustomProblem(DEFAULT_PRACTICE_PROBLEM);
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text)]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Reset Default</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingProblem(false)}
+                        className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border)] bg-[var(--panel)] px-3 text-xs text-[var(--text-muted)] hover:border-[var(--border-hover)] hover:text-[var(--text)]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+
                 {/* Faux editor chrome */}
                 <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
                   <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--panel)] px-3 py-2">
@@ -257,7 +472,7 @@ export function EditorPane({
                       <span className="select-none text-right text-[var(--text-dim)]">04</span>
                       <div>
                         <Code variant="comment">
-                          {"// Explain how Binary Search locates target = 31:"}
+                          {`// Explain how Binary Search locates target = ${target}:`}
                         </Code>
                       </div>
 
@@ -275,7 +490,7 @@ export function EditorPane({
                   </div>
                 </div>
 
-                {/* Indexed cell row (0-8) */}
+                {/* Indexed cell row */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--text-muted)]">
@@ -285,14 +500,15 @@ export function EditorPane({
                       aria-live="polite"
                       className="min-h-[1rem] font-mono-tabular text-xs text-[var(--cyan)]"
                     >
-                      {hoveredCell !== null
+                      {hoveredCell !== null && arr[hoveredCell] !== undefined
                         ? `index ${hoveredCell}, value ${arr[hoveredCell]}`
-                        : "indices 0–8"}
+                        : `indices 0–${arr.length - 1}`}
                     </span>
                   </div>
 
                   <div
-                    className="grid grid-cols-9 gap-1 sm:gap-1.5"
+                    className={gridClass}
+                    style={gridStyle}
                     role="list"
                     aria-label="Practice problem array cells"
                   >
@@ -381,7 +597,7 @@ export function EditorPane({
 
                 {/* Interactive cells */}
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
-                  <div className="grid grid-cols-9 gap-1 sm:gap-1.5">
+                  <div className={gridClass} style={gridStyle}>
                     {arr.map((value, idx) => {
                       const marker = scratchMarkers[idx];
                       const markerBadgeClass =
@@ -469,7 +685,11 @@ export function EditorPane({
                     </p>
                   </div>
                 ) : (
-                  <SolutionReplay onCopied={onCopied} onCopyError={onCopyError} />
+                  <SolutionReplay
+                    problem={problem}
+                    onCopied={onCopied}
+                    onCopyError={onCopyError}
+                  />
                 )}
               </motion.div>
             )}

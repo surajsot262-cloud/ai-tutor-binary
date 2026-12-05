@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { handleStartRun } from "@/lib/turnHandler";
+import { ValidationError, handleStartRun } from "@/lib/turnHandler";
 
 function getClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -23,10 +23,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
+  let body: unknown = undefined;
   try {
-    const data = handleStartRun();
-    return NextResponse.json(data, { status: 200 });
+    const rawText = await req.text();
+    if (rawText.trim().length > 0) {
+      body = JSON.parse(rawText);
+    }
   } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  try {
+    const data = handleStartRun(body);
+    return NextResponse.json(data, { status: 200 });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json(
       { error: "Unable to initialize a new tutoring run." },
       { status: 500 }

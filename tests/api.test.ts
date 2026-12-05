@@ -86,4 +86,33 @@ describe("Next.js API Routes (/api/start & /api/turn)", () => {
     );
     expect(fourthRes.status).toBe(409);
   });
+
+  it("POST /api/start accepts custom problem, mode='new', and rejects unsorted arrays with 400", async () => {
+    const customRes = await startPost(
+      jsonRequest("http://localhost/api/start", {
+        problem: { array: [10, 20, 30, 40, 50], target: 40 },
+      })
+    );
+    expect(customRes.status).toBe(200);
+    const customData = (await customRes.json()) as StartApiResponse;
+    expect(customData.uiState.problem).toEqual({
+      array: [10, 20, 30, 40, 50],
+      target: 40,
+    });
+    expect(customData.welcomeMessage.text).toContain("40");
+
+    const newRes = await startPost(
+      jsonRequest("http://localhost/api/start", { mode: "new" })
+    );
+    expect(newRes.status).toBe(200);
+    const newData = (await newRes.json()) as StartApiResponse;
+    expect(newData.uiState.problem.array.length).toBeGreaterThanOrEqual(3);
+
+    const badRes = await startPost(
+      jsonRequest("http://localhost/api/start", {
+        problem: { array: [30, 10, 20], target: 10 },
+      })
+    );
+    expect(badRes.status).toBe(400);
+  });
 });

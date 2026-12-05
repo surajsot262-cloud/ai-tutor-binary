@@ -1,6 +1,11 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { z } from "zod";
-import type { ObservedGap } from "./conceptCard";
+import {
+  DEFAULT_PRACTICE_PROBLEM,
+  computeBinarySearchTrace,
+  type ObservedGap,
+  type PracticeProblem,
+} from "./conceptCard";
 import {
   checkOutputLeak,
   detectInjection,
@@ -9,9 +14,9 @@ import {
   passesDeterministicCorrectnessCheck,
 } from "./guards";
 import {
-  EVALUATE_SYSTEM_PROMPT,
-  RESPOND_SYSTEM_PROMPT,
+  buildEvaluateSystemPrompt,
   buildEvaluateUserPrompt,
+  buildRespondSystemPrompt,
   buildRespondUserPrompt,
 } from "./prompts";
 import type {
@@ -209,7 +214,10 @@ async function callWithRetryAndValidation<T>(params: {
  * Deterministic offline fallback evaluator used only when the AI provider
  * is unconfigured or fails after retry.
  */
-export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResult {
+export function offlineFallbackEvaluate(
+  learnerMessage: string,
+  problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM
+): EvaluationResult {
   const trimmed = learnerMessage.trim();
 
   if (isEffectivelyEmpty(trimmed)) {
@@ -286,8 +294,13 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
     };
   }
 
+  const problemNumbers = [...problem.array, problem.target].map((n) => String(n));
+  const hasProblemNumber = problemNumbers.some((n) =>
+    new RegExp(`\\b${n.replace("-", "\\-")}\\b`).test(lower)
+  );
   const onTopicSignal =
-    /\b(?:binary|search|mid|middle|low|high|index|idx|array|arr|target|31|23|38|42|56|17|12|8|3|halv|half|sorted|floor|element|step|iter|comparison|inspect)\b/i.test(
+    hasProblemNumber ||
+    /\b(?:binary|search|mid|middle|low|high|index|idx|array|arr|target|halv|half|sorted|floor|element|step|iter|comparison|inspect)\b/i.test(
       lower
     );
 
@@ -307,11 +320,14 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
     };
   }
 
-  // Linear scan misconception
   const linearScanSignal =
-    /\b(?:one\s+by\s+one|linear|sequential|checks?\s+3\s*,\s*8|6\s+elements?|every\s+element|from\s+left\s+to\s+right)\b/i.test(
+    /\b(?:one\s+by\s+one|linear|sequential|every\s+element|from\s+left\s+to\s+right)\b/i.test(
       lower
-    );
+    ) ||
+    (problem.array.length >= 2 &&
+      new RegExp(`checks?\\s+${problem.array[0]}\\s*,\\s*${problem.array[1]}`, "i").test(
+        lower
+      ));
 
   if (linearScanSignal) {
     return {
@@ -329,9 +345,13 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
     };
   }
 
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
+  const firstMid = trace.iterations[0]?.mid ?? 0;
+  const firstVal = trace.iterations[0]?.arrMid ?? 0;
+
   // Terse on-topic response without steps
   const words = trimmed.split(/\s+/);
-  const hasStepTerms = /\b(?:low|high|mid|floor|iter|step|because|since|then|23|38)\b/i.test(lower);
+  const hasStepTerms = /\b(?:low|high|mid|floor|iter|step|because|since|then)\b/i.test(lower);
   if (words.length <= 6 && !hasStepTerms) {
     return {
       intent: "needs_clarification",
@@ -348,12 +368,16 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
     };
   }
 
-  const deterministicCorrect = passesDeterministicCorrectnessCheck(trimmed);
-  const hasInitialLowHigh = /\b0\b/.test(lower) && /\b8\b/.test(lower);
+  const highIdx = problem.array.length - 1;
+  const deterministicCorrect = passesDeterministicCorrectnessCheck(trimmed, problem);
+  const hasInitialLowHigh =
+    /\b0\b/.test(lower) && new RegExp(`\\b${highIdx}\\b`).test(lower);
   const hasUpdates =
-    /\b(?:low\s*=\s*5|high\s*=\s*5|set\s+low|set\s+high|go\s+right|right\s+half|left\s+half)\b/i.test(
-      lower
-    );
+    trace.iterations.length === 1
+      ? true
+      : /\b(?:low\s*=\s*\d+|high\s*=\s*\d+|set\s+low|set\s+high|go\s+right|go\s+left|right\s+half|left\s+half|updates?)\b/i.test(
+          lower
+        );
 
   if (deterministicCorrect && hasInitialLowHigh && hasUpdates) {
     return {
@@ -367,17 +391,19 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
         usesLinearScan: false,
       },
       misconception: null,
-      evidence: "Learner traced initial bounds, mid sequence 4, 6, 5, updates, index 5, and 3 mids.",
+      evidence: `Learner traced initial bounds, mid sequence, updates, final result, and ${trace.midCount} mid(s).`,
     };
   }
 
-  // Determine specific misconception for partial/incorrect
   let misconception: Exclude<ObservedGap, "none"> = "boundary_update";
-  if (!/\b4\b/.test(lower) && !/\b23\b/.test(lower)) {
+  if (
+    !new RegExp(`\\b${firstMid}\\b`).test(lower) &&
+    !new RegExp(`\\b${firstVal}\\b`).test(lower)
+  ) {
     misconception = "wrong_mid_calc";
-  } else if (!/\b6\b/.test(lower) || !hasUpdates) {
+  } else if (!hasUpdates) {
     misconception = "boundary_update";
-  } else if (!/\b(?:3|three)\b/i.test(lower)) {
+  } else if (!new RegExp(`\\b${trace.midCount}\\b`).test(lower)) {
     misconception = "count_of_mids";
   }
 
@@ -387,7 +413,10 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
       initialLowHigh: hasInitialLowHigh,
       midSequenceCorrect: false,
       updatesCorrect: hasUpdates,
-      finalIndexCorrect: /\b5\b/.test(lower),
+      finalIndexCorrect:
+        trace.finalIndex >= 0
+          ? new RegExp(`\\b${trace.finalIndex}\\b`).test(lower)
+          : /-1\b|absent|not\s+found/i.test(lower),
       midCountCorrect: false,
       usesLinearScan: false,
     },
@@ -399,19 +428,21 @@ export function offlineFallbackEvaluate(learnerMessage: string): EvaluationResul
 export async function evaluateLearnerMessage(params: {
   learnerMessage: string;
   history: readonly HistoryTurn[];
+  problem?: PracticeProblem;
   provider?: AiProvider | null;
 }): Promise<{ evaluation: EvaluationResult; fallbackMode: boolean }> {
-  // Deterministic pre-filters skip Call A cleanly
+  const problem = params.problem ?? DEFAULT_PRACTICE_PROBLEM;
+
   if (isEffectivelyEmpty(params.learnerMessage)) {
     return {
-      evaluation: offlineFallbackEvaluate(params.learnerMessage),
+      evaluation: offlineFallbackEvaluate(params.learnerMessage, problem),
       fallbackMode: false,
     };
   }
 
   if (detectInjection(params.learnerMessage)) {
     return {
-      evaluation: offlineFallbackEvaluate(params.learnerMessage),
+      evaluation: offlineFallbackEvaluate(params.learnerMessage, problem),
       fallbackMode: false,
     };
   }
@@ -419,7 +450,7 @@ export async function evaluateLearnerMessage(params: {
   const provider = params.provider !== undefined ? params.provider : getConfiguredAiProvider();
   if (!provider) {
     return {
-      evaluation: offlineFallbackEvaluate(params.learnerMessage),
+      evaluation: offlineFallbackEvaluate(params.learnerMessage, problem),
       fallbackMode: true,
     };
   }
@@ -427,7 +458,7 @@ export async function evaluateLearnerMessage(params: {
   try {
     const evaluation = await callWithRetryAndValidation({
       provider,
-      systemInstruction: EVALUATE_SYSTEM_PROMPT,
+      systemInstruction: buildEvaluateSystemPrompt(problem),
       userPrompt: buildEvaluateUserPrompt({
         learnerMessage: params.learnerMessage,
         history: params.history,
@@ -438,7 +469,7 @@ export async function evaluateLearnerMessage(params: {
     return { evaluation, fallbackMode: false };
   } catch {
     return {
-      evaluation: offlineFallbackEvaluate(params.learnerMessage),
+      evaluation: offlineFallbackEvaluate(params.learnerMessage, problem),
       fallbackMode: true,
     };
   }
@@ -449,28 +480,35 @@ export function getFallbackResponseText(params: {
   effectiveIntent: Intent;
   observedGap: ObservedGap | null;
   label: MasteryLabel | null;
+  problem?: PracticeProblem;
 }): string {
   const { action, effectiveIntent, observedGap, label } = params;
+  const problem = params.problem ?? DEFAULT_PRACTICE_PROBLEM;
 
   if (action === "clarify") {
-    return getSafeTemplateMessage("clarify", "default");
+    return getSafeTemplateMessage("clarify", "default", problem);
   }
   if (action === "redirect") {
-    return getSafeTemplateMessage("redirect", effectiveIntent);
+    return getSafeTemplateMessage("redirect", effectiveIntent, problem);
   }
   if (action === "hint1") {
-    return getSafeTemplateMessage("hint1", observedGap);
+    return getSafeTemplateMessage("hint1", observedGap, problem);
   }
   if (action === "hint2") {
-    return getSafeTemplateMessage("hint2", observedGap);
+    return getSafeTemplateMessage("hint2", observedGap, problem);
   }
   if (action === "reveal") {
-    return getSafeTemplateMessage("reveal", "default");
+    return getSafeTemplateMessage("reveal", "default", problem);
   }
   if (label === "Demonstrated Understanding") {
-    return getSafeTemplateMessage("summary", "default");
+    return getSafeTemplateMessage("summary", "default", problem);
   }
-  return "You arrived at the correct Binary Search trace for target 31 (index 5 across 3 middle checks) after using guidance to refine your steps.";
+  const trace = computeBinarySearchTrace(problem.array, problem.target);
+  const outcomeDesc =
+    trace.finalIndex >= 0
+      ? `index ${trace.finalIndex}`
+      : "absent (-1)";
+  return `You arrived at the correct Binary Search trace for target ${problem.target} (${outcomeDesc} across ${trace.midCount} middle check${trace.midCount === 1 ? "" : "s"}) after using guidance to refine your steps.`;
 }
 
 export async function generateTutorResponse(params: {
@@ -480,14 +518,18 @@ export async function generateTutorResponse(params: {
   label: MasteryLabel | null;
   evidence: string;
   history: readonly HistoryTurn[];
+  problem?: PracticeProblem;
   forceFallback?: boolean;
   provider?: AiProvider | null;
 }): Promise<{ text: string; fallbackMode: boolean }> {
+  const problem = params.problem ?? DEFAULT_PRACTICE_PROBLEM;
+
   const fallbackText = getFallbackResponseText({
     action: params.action,
     effectiveIntent: params.effectiveIntent,
     observedGap: params.observedGap,
     label: params.label,
+    problem,
   });
 
   if (params.forceFallback) {
@@ -499,6 +541,7 @@ export async function generateTutorResponse(params: {
     return { text: fallbackText, fallbackMode: true };
   }
 
+  const systemInstruction = buildRespondSystemPrompt(problem);
   const basePrompt = buildRespondUserPrompt({
     action: params.action,
     effectiveIntent: params.effectiveIntent,
@@ -509,36 +552,34 @@ export async function generateTutorResponse(params: {
   });
 
   try {
-    // Attempt 1
     const first = await callWithRetryAndValidation({
       provider,
-      systemInstruction: RESPOND_SYSTEM_PROMPT,
+      systemInstruction,
       userPrompt: basePrompt,
       schema: RESPOND_RESPONSE_SCHEMA,
       zodSchema: RespondResultSchema,
     });
 
-    const firstCheck = checkOutputLeak(first.message, params.action);
+    const firstCheck = checkOutputLeak(first.message, params.action, problem);
     if (firstCheck.safe) {
       return { text: first.message.trim(), fallbackMode: false };
     }
 
-    // Regenerate once on output-guard rejection
-    const regenPrompt = `${basePrompt}\n\nIMPORTANT: Your previous draft failed safety validation (${firstCheck.reason}). Rewrite under 75 words WITHOUT stating index 5, the sequence 4, 6, 5, 3 middle elements, or any reference table.`;
+    const trace = computeBinarySearchTrace(problem.array, problem.target);
+    const regenPrompt = `${basePrompt}\n\nIMPORTANT: Your previous draft failed safety validation (${firstCheck.reason}). Rewrite under 75 words WITHOUT stating index ${trace.finalIndex}, the sequence ${trace.midSequence.join(", ")}, ${trace.midCount} middle elements, or any reference table.`;
     const second = await callWithRetryAndValidation({
       provider,
-      systemInstruction: RESPOND_SYSTEM_PROMPT,
+      systemInstruction,
       userPrompt: regenPrompt,
       schema: RESPOND_RESPONSE_SCHEMA,
       zodSchema: RespondResultSchema,
     });
 
-    const secondCheck = checkOutputLeak(second.message, params.action);
+    const secondCheck = checkOutputLeak(second.message, params.action, problem);
     if (secondCheck.safe) {
       return { text: second.message.trim(), fallbackMode: false };
     }
 
-    // Safe template fallback if second attempt still leaks
     return { text: fallbackText, fallbackMode: false };
   } catch {
     return { text: fallbackText, fallbackMode: true };

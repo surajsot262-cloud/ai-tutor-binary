@@ -4,7 +4,14 @@ import {
   generateTutorResponse,
   type AiProvider,
 } from "@/lib/ai";
-import { binarySearch, CONCEPT_CARD } from "@/lib/conceptCard";
+import {
+  binarySearch,
+  computeBinarySearchTrace,
+  CONCEPT_CARD,
+  DEFAULT_PRACTICE_PROBLEM,
+  generateNewPracticeProblem,
+  validatePracticeProblem,
+} from "@/lib/conceptCard";
 import { checkOutputLeak, detectInjection, verifyCorrectness } from "@/lib/guards";
 import { signState, verifyStateToken } from "@/lib/state";
 import {
@@ -748,5 +755,44 @@ describe("Teach, Don't Tell — Deterministic Engine & API Handler", () => {
     for (const tc of BINARY_SEARCH_CASES) {
       expect(binarySearch(tc.arr, tc.target)).toBe(tc.expected);
     }
+  });
+
+  it("17. Custom & generated practice problems compute trace, validate inputs, and tutor dynamically", async () => {
+    // Reject invalid problems
+    expect(validatePracticeProblem([10, 5, 20], 10).valid).toBe(false);
+    expect(validatePracticeProblem([2, 2, 5], 5).valid).toBe(false);
+    expect(validatePracticeProblem([1, 2], 1).valid).toBe(false);
+
+    // Accept valid custom problem (absent target too)
+    const absentTrace = computeBinarySearchTrace([1, 4, 7, 10, 13], 6);
+    expect(absentTrace.finalIndex).toBe(-1);
+    expect(absentTrace.midCount).toBe(3);
+
+    // Generated problem is valid and distinct from default
+    const generated = generateNewPracticeProblem(DEFAULT_PRACTICE_PROBLEM);
+    expect(validatePracticeProblem(generated.array, generated.target).valid).toBe(true);
+
+    // Tutoring flow on custom problem [2, 5, 9, 14, 18, 21, 27], target 21
+    const customProblem = { array: [2, 5, 9, 14, 18, 21, 27], target: 21 };
+    const customStart = handleStartRun({ problem: customProblem });
+    expect(customStart.uiState.problem).toEqual(customProblem);
+    expect(customStart.welcomeMessage.text).toContain("21");
+
+    const provider = createMockAiProvider({ onEvaluate: () => CORRECT_EVAL_JSON });
+    const customCorrectReply =
+      "low = 0, high = 6. Iteration 1: mid = 3, arr[3] = 14, 21 is greater so low = 4. Iteration 2: mid = 5, arr[5] = 21, found at index 5. 2 middle elements inspected.";
+
+    const res = await handleTurnRequest(
+      {
+        token: customStart.token,
+        turnId: "custom-t1",
+        message: customCorrectReply,
+        action: "message",
+      },
+      { provider }
+    );
+    expect(res.uiState.status).toBe("ended");
+    expect(res.uiState.label).toBe("Demonstrated Understanding");
+    expect(checkOutputLeak("Found at index 5.", "hint2", customProblem).safe).toBe(false);
   });
 });

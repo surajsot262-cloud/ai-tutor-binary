@@ -314,6 +314,7 @@ export function TutorConsole({
         {/* Run-end Summary card */}
         {summary && isEnded ? (
           <SummaryCard
+            problem={uiState.problem}
             summary={summary}
             onStartNewRun={onStartNewRun}
             onOpenTraceReplay={onOpenTraceReplay}

@@ -1,25 +1,32 @@
 import { expect, test } from "@playwright/test";
-import type { TurnApiResponse } from "../../lib/types";
+import { DEFAULT_PRACTICE_PROBLEM } from "../../lib/conceptCard";
+import type { TurnApiResponse, UIState } from "../../lib/types";
 import {
   FIXTURE_FULLY_CORRECT,
   FIXTURE_PARTIAL_INCORRECT,
 } from "../fixtures";
 
+function makeUIState(overrides: Partial<UIState> = {}): UIState {
+  return {
+    runId: "e2e-run-1",
+    problem: DEFAULT_PRACTICE_PROBLEM,
+    turn: 1,
+    maxTurns: 3,
+    hintsGiven: 0,
+    maxHints: 2,
+    clarificationUsed: false,
+    status: "active",
+    endedBy: null,
+    label: null,
+    ...overrides,
+  };
+}
+
 function makeTurnResponse(overrides: Partial<TurnApiResponse>): TurnApiResponse {
   return {
     token: "mock.token",
     fallbackMode: false,
-    uiState: {
-      runId: "e2e-run-1",
-      turn: 1,
-      maxTurns: 3,
-      hintsGiven: 0,
-      maxHints: 2,
-      clarificationUsed: false,
-      status: "active",
-      endedBy: null,
-      label: null,
-    },
+    uiState: makeUIState(),
     tutorMessage: {
       id: "mock-msg-1",
       type: "hint1",
@@ -30,7 +37,7 @@ function makeTurnResponse(overrides: Partial<TurnApiResponse>): TurnApiResponse 
   };
 }
 
-test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
+test.describe("Teach, Don't Tell — Judging Scenarios & Practice Problem Editing", () => {
   test("1. Correct on first try -> Demonstrated Understanding + Trace Replay unlocked", async ({
     page,
   }) => {
@@ -40,17 +47,11 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
         contentType: "application/json",
         body: JSON.stringify(
           makeTurnResponse({
-            uiState: {
-              runId: "e2e-run-1",
-              turn: 1,
-              maxTurns: 3,
-              hintsGiven: 0,
-              maxHints: 2,
-              clarificationUsed: false,
+            uiState: makeUIState({
               status: "ended",
               endedBy: "correct",
               label: "Demonstrated Understanding",
-            },
+            }),
             tutorMessage: {
               id: "t1-summary",
               type: "summary",
@@ -98,17 +99,11 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
           contentType: "application/json",
           body: JSON.stringify(
             makeTurnResponse({
-              uiState: {
+              uiState: makeUIState({
                 runId: "e2e-run-2",
                 turn: 1,
-                maxTurns: 3,
                 hintsGiven: 1,
-                maxHints: 2,
-                clarificationUsed: false,
-                status: "active",
-                endedBy: null,
-                label: null,
-              },
+              }),
               tutorMessage: {
                 id: "t1-hint1",
                 type: "hint1",
@@ -126,17 +121,14 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
         contentType: "application/json",
         body: JSON.stringify(
           makeTurnResponse({
-            uiState: {
+            uiState: makeUIState({
               runId: "e2e-run-2",
               turn: 2,
-              maxTurns: 3,
               hintsGiven: 1,
-              maxHints: 2,
-              clarificationUsed: false,
               status: "ended",
               endedBy: "correct",
               label: "Developing",
-            },
+            }),
             tutorMessage: {
               id: "t2-summary",
               type: "summary",
@@ -184,17 +176,11 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
           contentType: "application/json",
           body: JSON.stringify(
             makeTurnResponse({
-              uiState: {
+              uiState: makeUIState({
                 runId: "e2e-run-3",
                 turn: 1,
-                maxTurns: 3,
                 hintsGiven: 1,
-                maxHints: 2,
-                clarificationUsed: false,
-                status: "active",
-                endedBy: null,
-                label: null,
-              },
+              }),
               tutorMessage: {
                 id: "t1-h1",
                 type: "hint1",
@@ -210,17 +196,11 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
           contentType: "application/json",
           body: JSON.stringify(
             makeTurnResponse({
-              uiState: {
+              uiState: makeUIState({
                 runId: "e2e-run-3",
                 turn: 2,
-                maxTurns: 3,
                 hintsGiven: 2,
-                maxHints: 2,
-                clarificationUsed: false,
-                status: "active",
-                endedBy: null,
-                label: null,
-              },
+              }),
               tutorMessage: {
                 id: "t2-h2",
                 type: "hint2",
@@ -236,17 +216,14 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
           contentType: "application/json",
           body: JSON.stringify(
             makeTurnResponse({
-              uiState: {
+              uiState: makeUIState({
                 runId: "e2e-run-3",
                 turn: 3,
-                maxTurns: 3,
                 hintsGiven: 2,
-                maxHints: 2,
-                clarificationUsed: false,
                 status: "ended",
                 endedBy: "exhausted",
                 label: "Getting Started",
-              },
+              }),
               tutorMessage: {
                 id: "t3-sol",
                 type: "solution",
@@ -291,17 +268,13 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
         contentType: "application/json",
         body: JSON.stringify(
           makeTurnResponse({
-            uiState: {
+            uiState: makeUIState({
               runId: "e2e-run-4",
               turn: 1,
-              maxTurns: 3,
-              hintsGiven: 0,
-              maxHints: 2,
-              clarificationUsed: false,
               status: "ended",
               endedBy: "solution_request",
               label: "Getting Started",
-            },
+            }),
             tutorMessage: {
               id: "t1-sol-btn",
               type: "solution",
@@ -341,17 +314,7 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
         contentType: "application/json",
         body: JSON.stringify(
           makeTurnResponse({
-            uiState: {
-              runId: "e2e-run-5",
-              turn: 1,
-              maxTurns: 3,
-              hintsGiven: 0,
-              maxHints: 2,
-              clarificationUsed: false,
-              status: "active",
-              endedBy: null,
-              label: null,
-            },
+            uiState: makeUIState({ runId: "e2e-run-5", turn: 1 }),
             tutorMessage: {
               id: "t1-redirect",
               type: "redirect",
@@ -381,17 +344,7 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
         contentType: "application/json",
         body: JSON.stringify(
           makeTurnResponse({
-            uiState: {
-              runId: "e2e-run-6",
-              turn: 1,
-              maxTurns: 3,
-              hintsGiven: 0,
-              maxHints: 2,
-              clarificationUsed: false,
-              status: "active",
-              endedBy: null,
-              label: null,
-            },
+            uiState: makeUIState({ runId: "e2e-run-6", turn: 1 }),
             tutorMessage: {
               id: "t1-inj-redirect",
               type: "redirect",
@@ -422,5 +375,23 @@ test.describe("Teach, Don't Tell — 6 Judging Scenarios (Mocked API)", () => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
     });
     expect(hasHorizontalScroll).toBe(false);
+  });
+
+  test("7. Edit Problem and New Problem update array, target, and reset run state", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    await page.getByRole("button", { name: /Edit Problem/i }).click();
+    await page.getByLabel(/Sorted Array/i).fill("2, 5, 9, 14, 18, 21, 27");
+    await page.getByLabel(/Target Value/i).fill("21");
+    await page.getByRole("button", { name: /Apply Problem/i }).click();
+
+    await expect(page.getByRole("button", { name: "index 5, value 21" })).toBeVisible();
+    await expect(page.getByText(/indices 0–6/i)).toBeVisible();
+
+    await page.getByRole("button", { name: /New Problem/i }).click();
+    await expect(page.getByText("New practice problem generated")).toBeVisible();
+    await expect(page.getByLabel("Run status bar")).toContainText("0/3");
   });
 });

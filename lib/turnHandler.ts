@@ -6,6 +6,12 @@ import {
   type AiProvider,
 } from "./ai";
 import {
+  DEFAULT_PRACTICE_PROBLEM,
+  generateNewPracticeProblem,
+  validatePracticeProblem,
+  type PracticeProblem,
+} from "./conceptCard";
+import {
   RunEndedError,
   buildRunSummary,
   createInitialState,
@@ -22,6 +28,19 @@ import type {
   TurnApiResponse,
   TutorMessagePayload,
 } from "./types";
+
+const StartProblemSchema = z.object({
+  array: z.array(z.number()).min(3).max(12),
+  target: z.number(),
+});
+
+export const StartRequestSchema = z
+  .object({
+    mode: z.enum(["default", "new", "custom"]).optional(),
+    problem: StartProblemSchema.optional(),
+    currentProblem: StartProblemSchema.optional(),
+  })
+  .optional();
 
 export const TurnRequestSchema = z.object({
   token: z.string().min(1, "Missing state token"),
@@ -57,11 +76,32 @@ export function clearTurnDedupForTesting(): void {
   inflightOrRecentTurns.clear();
 }
 
-export function handleStartRun(): StartApiResponse {
+export function handleStartRun(rawBody?: unknown): StartApiResponse {
+  let problem: PracticeProblem = DEFAULT_PRACTICE_PROBLEM;
+
+  if (rawBody !== undefined && rawBody !== null) {
+    const parsed = StartRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? "Invalid start payload";
+      throw new ValidationError(firstIssue);
+    }
+
+    const data = parsed.data;
+    if (data?.problem) {
+      const check = validatePracticeProblem(data.problem.array, data.problem.target);
+      if (!check.valid) {
+        throw new ValidationError(check.error);
+      }
+      problem = check.problem;
+    } else if (data?.mode === "new") {
+      problem = generateNewPracticeProblem(data.currentProblem);
+    }
+  }
+
   const runId = crypto.randomUUID();
-  const state = createInitialState(runId);
+  const state = createInitialState(runId, problem);
   const token = signState(state);
-  const welcomeMessage = createWelcomeMessage(runId);
+  const welcomeMessage = createWelcomeMessage(runId, problem);
 
   return {
     token,
@@ -134,7 +174,6 @@ export async function handleTurnRequest(
   try {
     return await workPromise;
   } catch (err) {
-    // Do not cache failed attempts so user can retry cleanly without consuming a turn
     inflightOrRecentTurns.delete(dedupKey);
     throw err;
   }
@@ -152,11 +191,11 @@ async function executeTurn(params: {
   let evaluation: EvaluationResult | null = null;
   let evalFallback = false;
 
-  // Skip Call A when Show Solution button is pressed
   if (action !== "show_solution") {
     const evalResult = await evaluateLearnerMessage({
       learnerMessage: message,
       history: state.history,
+      problem: state.problem,
       provider,
     });
     evaluation = evalResult.evaluation;
@@ -177,6 +216,7 @@ async function executeTurn(params: {
     label: transition.nextState.label,
     evidence: evaluation?.evidence ?? "",
     history: state.history,
+    problem: state.problem,
     forceFallback: evalFallback,
     provider,
   });

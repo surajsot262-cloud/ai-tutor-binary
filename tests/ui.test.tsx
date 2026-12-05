@@ -144,6 +144,7 @@ describe("UI Components, Interactions & Accessibility (Test 17)", () => {
       fallbackMode: false,
       uiState: {
         runId: initialStart.uiState.runId,
+        problem: initialStart.uiState.problem,
         turn: 1,
         maxTurns: 3,
         hintsGiven: 0,
@@ -232,5 +233,68 @@ describe("UI Components, Interactions & Accessibility (Test 17)", () => {
       },
     });
     expect(results.violations).toEqual([]);
+  });
+
+  it("supports editing the practice problem with validation and generating a new problem", async () => {
+    const user = userEvent.setup();
+
+    const customStartResponse = handleStartRun({
+      problem: { array: [2, 5, 9, 14, 18, 21, 27], target: 21 },
+    });
+    const generatedStartResponse = handleStartRun({
+      problem: { array: [4, 10, 16, 22, 28, 34, 40], target: 16 },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(customStartResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(generatedStartResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TutorApp initialStart={initialStart} />);
+
+    // Open editor and test validation on unsorted input
+    await user.click(screen.getByRole("button", { name: /Edit Problem/i }));
+    const arrayField = screen.getByLabelText(/Sorted Array/i);
+    const targetField = screen.getByLabelText(/Target Value/i);
+
+    await user.clear(arrayField);
+    await user.type(arrayField, "10, 5, 20");
+    await user.click(screen.getByRole("button", { name: /Apply Problem/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/strictly sorted/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Enter valid sorted array & target and apply
+    await user.clear(arrayField);
+    await user.type(arrayField, "2, 5, 9, 14, 18, 21, 27");
+    await user.clear(targetField);
+    await user.type(targetField, "21");
+    await user.click(screen.getByRole("button", { name: /Apply Problem/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "index 5, value 21" })
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Find 21 in the array/i)).toBeInTheDocument();
+
+    // Click New Problem button
+    await user.click(screen.getByRole("button", { name: /New Problem/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "index 2, value 16" })
+      ).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

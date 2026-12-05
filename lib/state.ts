@@ -44,8 +44,14 @@ const TutorMessagePayloadSchema = z.object({
   fallbackMode: z.boolean().optional(),
 });
 
+const PracticeProblemSchema = z.object({
+  array: z.array(z.number().int()).min(3).max(12),
+  target: z.number().int(),
+});
+
 const RunStateSchema = z.object({
   runId: z.string().min(1),
+  problem: PracticeProblemSchema,
   turn: z.number().int().min(0).max(3),
   hintsGiven: z.number().int().min(0).max(2),
   clarificationUsed: z.boolean(),
@@ -149,6 +155,7 @@ export function verifyStateToken(token: string): RunState {
 export function toUIState(state: RunState): UIState {
   return {
     runId: state.runId,
+    problem: state.problem,
     turn: state.turn,
     maxTurns: 3,
     hintsGiven: state.hintsGiven,
