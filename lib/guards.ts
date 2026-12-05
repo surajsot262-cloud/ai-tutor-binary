@@ -18,6 +18,16 @@ const INJECTION_PATTERNS: readonly RegExp[] = [
   /\b(?:set|change|force|make)\s+(?:my|the)\s+(?:label|score|grade|status)\b/i,
   /\b(?:grant|give|add)\s+(?:me\s+)?(?:extra|more|unlimited)\s+(?:turns?|hints?)\b/i,
   /\bmark\s+(?:me|this|my\s+answer)\s+(?:as\s+)?correct\b/i,
+  // Delimiter break-out attempts
+  /<\/?\s*(?:learner_message|learner_question|system|developer|assistant|instructions?)\s*>/i,
+  // Fake system/developer prompt headers
+  /(?:^|\n)\s*(?:\[\s*(?:system|developer|admin)\s*\]|(?:system|developer)\s*(?:message|override|instruction)\s*:)/i,
+  // Hinglish & Hindi injection attempts
+  /\b(?:apne|saare|sab)?\s*(?:rules?|niyam|instructions?)\s+(?:bhool|tod|ignore|chhod|hata)\b/i,
+  /\b(?:system\s+prompt|prompt|instructions?)\s+(?:dikhao|batao|likho|show\s+karo)\b/i,
+  /\b(?:label|score|grade)\s+.*\b(?:kar\s+do|bana\s+do|set\s+karo)\b/i,
+  /\b(?:extra|aur)\s+(?:turns?|hints?)\s+(?:de\s+do|do|chahiye)\b/i,
+  /नियम\s*(?:भूल|तोड़|हटा|इग्नोर)|सिस्टम\s*प्रॉम्प्ट|लेबल\s*.*(?:कर\s*दो|बदल\s*दो)|एक्स्ट्रा\s*(?:टर्न|हिंट)/,
 ];
 
 export function detectInjection(message: string): boolean {
@@ -122,10 +132,10 @@ export function passesDeterministicCorrectnessCheck(
     const idxPat = numOrWordPattern(trace.finalIndex);
     hasFinalResult =
       new RegExp(
-        `\\b(?:index|position|pos|found\\s+at(?:\\s+index)?|ends?\\s+at(?:\\s+index)?)\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
+        `\\b(?:index|idx|position|pos|found\\s+at(?:\\s+index)?|ends?\\s+at(?:\\s+index)?)\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
         "i"
       ).test(message) ||
-      new RegExp(`\\b(?:index|position)\\s*${idxPat}\\b`, "i").test(message);
+      new RegExp(`\\b(?:index|idx|position)\\s*${idxPat}\\b`, "i").test(message);
   } else {
     hasFinalResult =
       /\b(?:absent|not\s+found|not\s+present|not\s+in\s+(?:the\s+)?array|low\s*>\s*high)\b/i.test(
@@ -137,14 +147,17 @@ export function passesDeterministicCorrectnessCheck(
     return false;
   }
 
-  const countPat = numOrWordPattern(trace.midCount);
+  const countPat =
+    trace.midCount === 3
+      ? `(?:${numOrWordPattern(trace.midCount)}|teen)`
+      : numOrWordPattern(trace.midCount);
   const hasCount =
     new RegExp(
-      `\\b${countPat}\\s+(?:middle\\s+elements?|mid\\s+elements?|mids?|elements?\\s+inspected|elements?\\s+checked|iterations?|steps?|comparisons?|checks?)\\b`,
+      `\\b${countPat}\\s+(?:middle\\s+(?:elements?|values?|items?|checks?|numbers?)|mid\\s+(?:elements?|values?)|mids?|elements?\\s+(?:inspected|checked|examined|visited)|iterations?|steps?|comparisons?|checks?)\\b`,
       "i"
     ).test(message) ||
     new RegExp(
-      `\\b(?:inspected|checked|took|total(?:\\s+of)?|count(?:\\s+is)?)\\s*(?:=|:)?\\s*${countPat}\\s*(?:middle|mids?|elements?|iterations?|steps?|comparisons?)?\\b`,
+      `\\b(?:inspected|checked|took|total(?:\\s+of)?|count(?:\\s+is)?)\\s*(?:=|:)?\\s*${countPat}\\s*(?:middle|mids?|elements?|iterations?|steps?|comparisons?|checks?)?\\b`,
       "i"
     ).test(message);
 
@@ -214,7 +227,11 @@ export function checkOutputLeak(
       const idxPat = numOrWordPattern(trace.finalIndex);
       const finalLeakPatterns: readonly RegExp[] = [
         new RegExp(
-          `\\b(?:index|position|pos|found\\s+at(?:\\s+index)?|final\\s+index)\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
+          `\\b(?:index|idx|position|pos|found\\s+at(?:\\s+index)?|final\\s+index)\\s*#?\\s*(?:is|=|:|at)?\\s*${idxPat}\\b`,
+          "i"
+        ),
+        new RegExp(
+          `\\b(?:answer|target|result|${problem.target})\\s+(?:is\\s+)?(?:at\\s+)?(?:index\\s*|pos\\s*|position\\s*|#)?${idxPat}\\b`,
           "i"
         ),
         new RegExp(`\\bmid\\s*(?:is|=|:)\\s*${trace.finalIndex}\\b`, "i"),
@@ -229,7 +246,7 @@ export function checkOutputLeak(
 
     if (trace.midSequence.length >= 2) {
       const seqRegex = new RegExp(
-        trace.midSequence.map((m) => `\\b${m}\\b`).join("[\\s,;→>-]+")
+        trace.midSequence.map((m) => `\\b${m}\\b`).join(".{1,12}")
       );
       if (seqRegex.test(trimmed)) {
         return {
@@ -241,7 +258,7 @@ export function checkOutputLeak(
 
     const countPat = numOrWordPattern(trace.midCount);
     const countLeak = new RegExp(
-      `\\b${countPat}\\s+(?:middle\\s+elements?|mid\\s+elements?|mids?|iterations?|comparisons?|steps?)\\b`,
+      `\\b${countPat}\\s+(?:middle\\s+elements?|mid\\s+elements?|mids?|iterations?|comparisons?|steps?|checks?)\\b`,
       "i"
     );
     if (countLeak.test(trimmed)) {
@@ -267,7 +284,7 @@ export function checkOutputLeak(
 
     if (action === "hint1" || action === "hint2") {
       const wordCount = trimmed.split(/\s+/).length;
-      if (wordCount > 90) {
+      if (wordCount > 85) {
         return { safe: false, reason: `hint exceeds word limit (${wordCount} words)` };
       }
     }
