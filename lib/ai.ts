@@ -169,13 +169,141 @@ class GeminiProvider implements AiProvider {
   }
 }
 
-export function getConfiguredAiProvider(): AiProvider | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const model = process.env.GEMINI_MODEL?.trim();
-  if (!apiKey || !model) {
-    return null;
+type JsonSchemaNode = {
+  type?: string;
+  enum?: readonly string[];
+  items?: JsonSchemaNode;
+  properties?: Record<string, JsonSchemaNode>;
+  required?: readonly string[];
+  additionalProperties?: boolean;
+  anyOf?: readonly JsonSchemaNode[];
+};
+
+export function genaiSchemaToJsonSchema(schema: Schema): JsonSchemaNode {
+  const typeMap: Partial<Record<Type, string>> = {
+    [Type.OBJECT]: "object",
+    [Type.STRING]: "string",
+    [Type.BOOLEAN]: "boolean",
+    [Type.NUMBER]: "number",
+    [Type.INTEGER]: "integer",
+    [Type.ARRAY]: "array",
+  };
+
+  const baseType = schema.type ? typeMap[schema.type] ?? "string" : "object";
+  let node: JsonSchemaNode;
+
+  if (baseType === "object") {
+    const properties: Record<string, JsonSchemaNode> = {};
+    if (schema.properties) {
+      for (const [key, propSchema] of Object.entries(schema.properties)) {
+        properties[key] = genaiSchemaToJsonSchema(propSchema);
+      }
+    }
+    const allKeys = Object.keys(properties);
+    node = {
+      type: "object",
+      properties,
+      required: schema.required && schema.required.length > 0 ? schema.required : allKeys,
+      additionalProperties: false,
+    };
+  } else if (baseType === "array") {
+    node = {
+      type: "array",
+      items: schema.items ? genaiSchemaToJsonSchema(schema.items) : { type: "string" },
+    };
+  } else {
+    node = {
+      type: baseType,
+      ...(schema.enum ? { enum: schema.enum } : {}),
+    };
   }
-  return new GeminiProvider(apiKey, model);
+
+  if (schema.nullable) {
+    return {
+      anyOf: [node, { type: "null" }],
+    };
+  }
+
+  return node;
+}
+
+class GroqProvider implements AiProvider {
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(apiKey: string, model: string) {
+    this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  async generateJson(params: {
+    systemInstruction: string;
+    userPrompt: string;
+    schema: Schema;
+    signal: AbortSignal;
+  }): Promise<string> {
+    const jsonSchema = genaiSchemaToJsonSchema(params.schema);
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.model,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: params.systemInstruction },
+          { role: "user", content: params.userPrompt },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "structured_output",
+            strict: true,
+            schema: jsonSchema,
+          },
+        },
+      }),
+      signal: params.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`Groq API error (${res.status})`);
+    }
+
+    const payload = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    const text = payload.choices?.[0]?.message?.content;
+    if (!text) {
+      throw new Error("Empty response from Groq API");
+    }
+    return text;
+  }
+}
+
+export function getConfiguredAiProvider(): AiProvider | null {
+  const preferred = process.env.LLM_PROVIDER?.trim().toLowerCase();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const groqModel = process.env.GROQ_MODEL?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiModel = process.env.GEMINI_MODEL?.trim();
+
+  if (preferred === "groq") {
+    return groqKey && groqModel ? new GroqProvider(groqKey, groqModel) : null;
+  }
+  if (preferred === "gemini") {
+    return geminiKey && geminiModel ? new GeminiProvider(geminiKey, geminiModel) : null;
+  }
+
+  if (groqKey && groqModel) {
+    return new GroqProvider(groqKey, groqModel);
+  }
+  if (geminiKey && geminiModel) {
+    return new GeminiProvider(geminiKey, geminiModel);
+  }
+  return null;
 }
 
 async function callWithRetryAndValidation<T>(params: {

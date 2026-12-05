@@ -192,7 +192,7 @@ export function TopBar({
           <div className="mx-auto flex max-w-7xl items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              <strong>Offline fallback mode:</strong> The Gemini provider is unavailable or unconfigured; deterministic evaluation and template hints are active with identical rules.
+              <strong>Offline fallback mode:</strong> The AI provider is unavailable or unconfigured; deterministic evaluation and template hints are active with identical rules.
             </span>
           </div>
         </div>
