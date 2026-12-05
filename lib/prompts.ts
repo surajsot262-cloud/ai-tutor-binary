@@ -59,7 +59,7 @@ Use ONLY the provided Concept Card and Reference Trace:
 ${formatConceptCardContext(problem)}
 
 Intent definitions:
-- "correct_answer": Learner clearly covers all 5 required items accurately: (1) initial low=0, high=${highIdx}, (2) mid sequence ${midList} and values checked, (3) low/high updates after comparisons, (4) ${finalDesc}, (5) ${trace.midCount} middle element(s) inspected. Equivalent tables or prose are accepted.
+- "correct_answer": Learner clearly covers all 5 required items accurately: (1) initial low=0, high=${highIdx}, (2) mid sequence ${midList} and values checked, (3) low/high updates after comparisons, (4) ${finalDesc}, (5) ${trace.midCount} middle element(s) inspected. Equivalent tables or prose are accepted. ALL 5 items must be explicitly present; if the middle-element count is missing, mark "partial_or_incorrect" with misconception "count_of_mids".
 - "partial_or_incorrect": On-topic attempt that is incomplete (e.g., skips iterations, misses low/high updates, misses mid count) or contains errors (e.g., linear scan). Partial answers MUST be marked "partial_or_incorrect".
 - "needs_clarification": On-topic but far too terse to judge reasoning (e.g., just "index ${trace.finalIndex}" without steps).
 - "asks_for_help": Explicitly asks for help or says they don't know ("I don't know", "help", "stuck").
